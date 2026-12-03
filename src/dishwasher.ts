@@ -4,12 +4,19 @@ import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
 
 /**
- * Dishwasher card for Home Connect (Bosch / Siemens / Neff) dishwashers:
+ * Dishwasher card for Home Connect (Bosch / Siemens / Neff) and Miele@home dishwashers:
  * live progress ring, finish time, door, programs, options, start and stop.
+ * Miele dishwashers are status-only: Home Assistant's Miele integration exposes no start/stop.
+ * For Miele, the footer shows rinse aid (from a helper) and salt.
  */
 export interface DishwasherConfig {
   type?: string;
-  /** Entity prefix: "dishwasher" for sensor.dishwasher_operation_state etc. */
+  /** "miele" for Miele@home, "home_connect" (default) for Bosch / Siemens / Neff. */
+  brand?: 'home_connect' | 'miele';
+  /**
+   * home_connect: entity prefix, e.g. "dishwasher" for sensor.dishwasher_operation_state.
+   * miele: base entity name, e.g. "dishwasher" for sensor.dishwasher and sensor.dishwasher_programme.
+   */
   prefix: string;
   name?: string;
 }
@@ -28,11 +35,113 @@ const STATE: Record<string, string> = {
   inactive: 'Off', ready: 'Ready', delayedstart: 'Delayed start', run: 'Washing', pause: 'Paused',
   actionrequired: 'Needs attention', finished: 'Finished', error: 'Error', aborting: 'Stopping',
 };
+/**
+ * Miele operation states mapped to the card's state names.
+ * "in_use" is confirmed from a live run. The others are still guesses until I see them.
+ */
+const MIELE_STATE: Record<string, string> = {
+  off: 'inactive', on: 'ready', in_use: 'run', programmed: 'delayedstart', waiting_to_start: 'delayedstart',
+  pause: 'pause', finished: 'finished', failure: 'error',
+  action_required: 'actionrequired', aborting: 'aborting',
+};
+const RUNNING = new Set(['run', 'pause', 'delayedstart', 'aborting']);
 const CONFIRM_MS = 4000;
+
+/** Miele footer dots, using the same glass palette as coffee.css. */
+const CONSUMABLE_CSS = `
+.dishwasher.light { --fg: #202a36; --muted: #546170; --c-ok: #287941; --c-low: #966810; --c-empty: #a02f30; --c-idle: #546170; }
+.dishwasher.dark { --fg: #f6f8fb; --muted: #c0c9d7; --c-ok: #8bcb9a; --c-low: #e6c16d; --c-empty: #ffb5ad; --c-idle: #c0c9d7; }
+.dishwasher.miele { grid-template-rows: auto minmax(100px, 1fr) auto; }
+.consumables { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12px; color: var(--muted); }
+.consumable { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.consumable .dot { height: 6px; width: 6px; border-radius: 50%; flex: none; background: var(--c-idle); }
+.consumable .dot[data-level="ok"] { background: var(--c-ok); }
+.consumable .dot[data-level="low"] { background: var(--c-low); }
+.consumable .dot[data-level="empty"] { background: var(--c-empty); }
+`;
 
 export function programName(option: string) {
   const key = option.replace(/^.*_program_/, '');
   return PROGRAMS[key] ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
+type Get = (entityId: string) => Entity | undefined;
+
+/** What the card needs, normalised so the same UI works for both brands. */
+interface Snapshot {
+  op: string;
+  programs: string[];
+  selected: string;
+  active: string;
+  progress: number; // 0-100, NaN when unknown
+  finish?: Date;
+  minutesLeft?: number;
+  door: 'open' | 'closed' | 'locked' | '';
+  remote: boolean;
+  controls: boolean; // false = status only, hide programs, options and start/stop
+}
+
+const num = (v?: string) => (v === undefined || v === '' ? NaN : Number(v));
+const clamp = (n: number) => Math.max(0, Math.min(100, n));
+function parseDate(v?: string) {
+  if (!v || Number.isFinite(Number(v))) return undefined;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+/** green at 60% and above, yellow from 30% to below 60%, red below 30%. */
+function levelOf(v: number) {
+  if (!Number.isFinite(v)) return 'unknown';
+  if (v >= 60) return 'ok';
+  if (v >= 30) return 'low';
+  return 'empty';
+}
+const percent = (v: number) => (Number.isFinite(v) ? `${Math.round(v)}%` : '—');
+
+function homeConnect(get: Get, p: string): Snapshot {
+  const id = (domain: string, suffix: string) => `${domain}.${p}_${suffix}`;
+  const op = get(id('sensor', 'operation_state'))?.state ?? 'unavailable';
+  const selected = get(id('select', 'selected_program'));
+  const activeRaw = get(id('select', 'active_program'))?.state ?? '';
+  const running = RUNNING.has(op);
+  const raw = num(get(id('sensor', 'program_progress'))?.state);
+  const door = get(id('sensor', 'door'))?.state;
+  return {
+    op,
+    programs: (selected?.attributes.options as string[] | undefined) ?? [],
+    selected: selected?.state ?? '',
+    active: activeRaw === 'unknown' ? '' : activeRaw,
+    progress: Number.isFinite(raw) ? clamp(raw) : running ? 0 : op === 'finished' ? 100 : NaN,
+    finish: parseDate(get(id('sensor', 'program_finish_time'))?.state),
+    door: door === 'open' || door === 'closed' || door === 'locked' ? door : '',
+    remote: get(id('binary_sensor', 'remote_start'))?.state === 'on',
+    controls: true,
+  };
+}
+
+function miele(get: Get, p: string): Snapshot {
+  const st = get(`sensor.${p}`)?.state ?? 'unavailable';
+  const op = MIELE_STATE[st] ?? st;
+  const prog = get(`sensor.${p}_programme`)?.state ?? '';
+  const program = prog === 'no_program' || prog === 'unknown' ? '' : prog;
+  const running = RUNNING.has(op);
+  // The sensors report minutes (e.g. "252 min"), so no conversion is needed.
+  const remaining = num(get(`sensor.${p}_remaining_time`)?.state);
+  const elapsed = num(get(`sensor.${p}_elapsed_time`)?.state);
+  const hasTimes = Number.isFinite(remaining) && Number.isFinite(elapsed) && elapsed + remaining > 0;
+  const door = get(`binary_sensor.${p}_door`);
+  return {
+    op,
+    programs: [],
+    selected: '',
+    active: running ? program : '',
+    progress: hasTimes ? clamp((elapsed / (elapsed + remaining)) * 100) : running ? 0 : op === 'finished' ? 100 : NaN,
+    finish: parseDate(get(`sensor.${p}_finish`)?.state),
+    minutesLeft: Number.isFinite(remaining) ? remaining : undefined,
+    door: door?.state === 'on' ? 'open' : door?.state === 'off' ? 'closed' : '',
+    remote: get(`binary_sensor.${p}_mobile_start`)?.state === 'on',
+    controls: false,
+  };
 }
 
 export class FlatwhiteDishwasherCard extends HTMLElement {
@@ -41,6 +150,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private data?: Hass;
   private nodes: Record<string, HTMLElement> = {};
   private optionButtons: { key: string; button: HTMLButtonElement }[] = [];
+  private consumableNodes: { key: string; item: HTMLElement; dot: HTMLElement }[] = [];
   private busy = false;
   private confirmStop = 0;
   private confirmTimer?: ReturnType<typeof setTimeout>;
@@ -64,6 +174,13 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private eid(domain: string, suffix: string) { return `${domain}.${this.config.prefix}_${suffix}`; }
   private e(domain: string, suffix: string): Entity | undefined { return this.data?.states[this.eid(domain, suffix)]; }
 
+  private read(): Snapshot {
+    const get: Get = (id) => this.data?.states[id];
+    return this.config.brand === 'miele'
+      ? miele(get, this.config.prefix)
+      : homeConnect(get, this.config.prefix);
+  }
+
   private applyAppearance() {
     const card = this.nodes.card;
     if (!card) return;
@@ -75,7 +192,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private build() {
     if (this.nodes.card || !this.config.prefix) return;
     const style = el('style');
-    style.textContent = css + glass;
+    style.textContent = css + glass + CONSUMABLE_CSS;
     const card = el('article', 'dishwasher light');
     this.nodes.card = card;
 
@@ -107,10 +224,10 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.programs.setAttribute('aria-label', 'Program');
 
     const options = el('div', 'options');
-    for (const [key, label, glyph] of OPTIONS) {
+    for (const [key, label, glyphName] of OPTIONS) {
       const b = el('button', 'option');
       b.type = 'button';
-      b.append(icon(glyph), el('span', '', label));
+      b.append(icon(glyphName), el('span', '', label));
       b.addEventListener('click', () => {
         const on = this.e('switch', key)?.state === 'on';
         void this.call('switch', on ? 'turn_off' : 'turn_on', { entity_id: this.eid('switch', key) });
@@ -121,6 +238,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.options = options;
 
     const actions = el('div', 'actions');
+    this.nodes.actions = actions;
     this.nodes.start = el('button', 'primary');
     (this.nodes.start as HTMLButtonElement).type = 'button';
     this.nodes.start.addEventListener('click', () => void this.start());
@@ -129,11 +247,24 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.stop.addEventListener('click', () => void this.stop());
     actions.append(this.nodes.start, this.nodes.stop);
 
+    // Miele footer: rinse aid and salt, each with a coloured dot. Labels only, no values.
+    const footer = el('footer', 'consumables');
+    footer.setAttribute('aria-label', 'Consumables');
+    for (const key of ['rinse', 'salt']) {
+      const item = el('span', 'consumable');
+      const dot = el('span', 'dot');
+      dot.setAttribute('aria-hidden', 'true');
+      item.append(dot, el('span', '', key === 'rinse' ? 'Rinse aid' : 'Salt'));
+      footer.append(item);
+      this.consumableNodes.push({ key, item, dot });
+    }
+    this.nodes.footer = footer;
+
     this.nodes.error = el('p', 'error');
     this.nodes.error.setAttribute('role', 'alert');
     this.nodes.error.hidden = true;
 
-    card.append(head, stage, this.nodes.programs, options, actions, this.nodes.error);
+    card.append(head, stage, this.nodes.programs, options, actions, footer, this.nodes.error);
     this.root.replaceChildren(style, card);
     this.applyAppearance();
   }
@@ -181,86 +312,110 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.error.hidden = !message;
   }
 
+  /**
+   * Miele consumables. Rinse aid comes from the helper input_number.<prefix>_rinse_aid_stored,
+   * which an automation updates at the end of each cycle. Without a helper value, the live
+   * sensor is used only when the machine is idle, because it reads 100% during a run.
+   */
+  private updateConsumables(running: boolean) {
+    const p = this.config.prefix;
+    const stored = num(this.data?.states[`input_number.${p}_rinse_aid_stored`]?.state);
+    const live = num(this.data?.states[`sensor.${p}_rinse_aid_level`]?.state);
+    const salt = num(this.data?.states[`sensor.${p}_salt_level`]?.state);
+    // Helper first; live sensor only when idle, because it reads 100% during a run.
+    const rinse = Number.isFinite(stored) ? stored : running ? NaN : live;
+    const levels: Record<string, number> = { rinse, salt };
+    for (const c of this.consumableNodes) c.dot.dataset.level = levelOf(levels[c.key]);
+  }
+
   private update() {
     if (!this.nodes.card || !this.data) return;
     const n = this.nodes;
+    const s = this.read();
     const live = connected(this.data);
-    const op = this.e('sensor', 'operation_state')?.state ?? 'unavailable';
-    const running = op === 'run' || op === 'pause' || op === 'delayedstart' || op === 'aborting';
-    const progressRaw = Number(this.e('sensor', 'program_progress')?.state);
-    const progress = Number.isFinite(progressRaw) ? Math.max(0, Math.min(100, progressRaw)) : running ? 0 : op === 'finished' ? 100 : NaN;
-    const finish = new Date(this.e('sensor', 'program_finish_time')?.state ?? '');
-    const door = this.e('sensor', 'door')?.state;
-    const remote = this.e('binary_sensor', 'remote_start')?.state === 'on';
-    const active = this.e('select', 'active_program')?.state;
+    const running = RUNNING.has(s.op);
+    const current = running && s.active && s.active !== 'unknown' ? s.active : s.selected;
 
     n.name.textContent = this.config.name || 'Dishwasher';
-    n.card.dataset.state = op;
-    n.status.textContent = [STATE[op] ?? (op === 'unavailable' ? 'Unavailable' : op),
-      running && active && active !== 'unknown' ? programName(active) : ''].filter(Boolean).join(' · ');
+    n.card.dataset.state = s.op;
+    n.status.textContent = [
+      STATE[s.op] ?? (s.op === 'unavailable' ? 'Unavailable' : s.op),
+      running && s.active ? programName(s.active) : '',
+    ].filter(Boolean).join(' · ');
 
+    const minutes = s.finish
+      ? Math.max(0, Math.round((s.finish.getTime() - Date.now()) / 60000))
+      : s.minutesLeft !== undefined ? Math.max(0, Math.round(s.minutesLeft)) : undefined;
     let detail = '';
-    if (running && !Number.isNaN(finish.getTime())) {
-      const mins = Math.max(0, Math.round((finish.getTime() - Date.now()) / 60000));
-      const at = new Intl.DateTimeFormat(this.data.locale?.language || navigator.language, { hour: '2-digit', minute: '2-digit' }).format(finish);
-      detail = `${mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`} left · done at ${at}`;
-    } else if (op === 'finished') detail = 'Ready to unload';
-    else if (!running && !remote && op !== 'unavailable') detail = 'Turn on Remote Start on the dishwasher to start it from here';
+    if (running && minutes !== undefined) {
+      const at = s.finish
+        ? ` · done at ${new Intl.DateTimeFormat(this.data.locale?.language || navigator.language, { hour: '2-digit', minute: '2-digit' }).format(s.finish)}`
+        : '';
+      detail = `${minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes} min`} left${at}`;
+    } else if (s.op === 'finished') detail = 'Ready to unload';
+    else if (s.controls && !running && !s.remote && s.op !== 'unavailable') {
+      detail = 'Turn on Remote Start on the dishwasher to start it from here';
+    }
     n.detail.textContent = detail;
     n.detail.hidden = !detail;
 
-    const pct = Number.isNaN(progress) ? 0 : progress;
+    const pct = Number.isNaN(s.progress) ? 0 : s.progress;
     n.ring.style.setProperty('--p', String(pct));
-    n.ring.classList.toggle('show-percent', running && !Number.isNaN(progress));
-    n.ring.hidden = !running && op !== 'finished';
+    n.ring.classList.toggle('show-percent', running && !Number.isNaN(s.progress));
+    n.ring.hidden = !running && s.op !== 'finished';
     n.percent.textContent = `${Math.round(pct)}%`;
-    n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : STATE[op] ?? op);
+    n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : STATE[s.op] ?? s.op);
 
-    n.door.textContent = door === 'open' ? 'Door open' : door === 'locked' ? 'Locked' : door === 'closed' ? 'Door closed' : '';
+    n.door.textContent = s.door === 'open' ? 'Door open' : s.door === 'locked' ? 'Locked' : s.door === 'closed' ? 'Door closed' : '';
     n.door.hidden = !n.door.textContent;
-    n.door.classList.toggle('warn', door === 'open');
+    n.door.classList.toggle('warn', s.door === 'open');
 
-    // Programs: chips that change the selected program (only while idle).
-    const sel = this.e('select', 'selected_program');
-    const programs: string[] = sel?.attributes.options ?? [];
-    const sig = programs.join('|');
-    if (n.programs.dataset.sig !== sig) {
-      n.programs.dataset.sig = sig;
-      n.programs.replaceChildren(...programs.map((p) => {
-        const b = el('button', 'program', programName(p));
-        b.type = 'button';
-        b.dataset.option = p;
-        b.setAttribute('role', 'radio');
-        b.addEventListener('click', () => void this.call('select', 'select_option', { entity_id: this.eid('select', 'selected_program'), option: p }));
-        return b;
-      }));
+    // Miele: consumables footer. Home Connect: program chips and controls.
+    n.footer.hidden = s.controls;
+    n.card.classList.toggle('miele', !s.controls);
+    if (!s.controls) this.updateConsumables(running);
+
+    n.programs.hidden = !s.controls || !s.programs.length;
+    n.options.hidden = !s.controls;
+    n.actions.hidden = !s.controls;
+    if (s.controls) {
+      const sig = s.programs.join('|');
+      if (n.programs.dataset.sig !== sig) {
+        n.programs.dataset.sig = sig;
+        n.programs.replaceChildren(...s.programs.map((p) => {
+          const b = el('button', 'program', programName(p));
+          b.type = 'button';
+          b.dataset.option = p;
+          b.setAttribute('role', 'radio');
+          b.addEventListener('click', () => void this.call('select', 'select_option', { entity_id: this.eid('select', 'selected_program'), option: p }));
+          return b;
+        }));
+      }
+      for (const b of n.programs.querySelectorAll<HTMLButtonElement>('.program')) {
+        const on = b.dataset.option === current;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-checked', String(on));
+        b.disabled = running || this.busy || !live;
+      }
+
+      for (const { key, button } of this.optionButtons) {
+        const sw = this.e('switch', key);
+        button.hidden = !sw;
+        const on = sw?.state === 'on';
+        button.classList.toggle('selected', on);
+        button.setAttribute('aria-pressed', String(on));
+        button.disabled = running || this.busy || !live || !sw || sw.state === 'unavailable';
+      }
+
+      const startBtn = n.start as HTMLButtonElement;
+      startBtn.replaceChildren(icon(running ? 'mdi:progress-clock' : 'mdi:play'), el('span', '', running ? (s.op === 'pause' ? 'Paused' : 'Running') : 'Start'));
+      startBtn.disabled = running || this.busy || !live || !s.remote || s.door === 'open' || s.op === 'unavailable';
+
+      const confirming = Date.now() - this.confirmStop < CONFIRM_MS;
+      const stopBtn = n.stop as HTMLButtonElement;
+      stopBtn.replaceChildren(icon('mdi:stop'), el('span', '', confirming ? 'Tap to stop' : 'Stop'));
+      stopBtn.classList.toggle('confirm', confirming);
+      stopBtn.disabled = !running || this.busy || !live;
     }
-    const current = running && active && active !== 'unknown' ? active : sel?.state;
-    for (const b of n.programs.querySelectorAll<HTMLButtonElement>('.program')) {
-      const on = b.dataset.option === current;
-      b.classList.toggle('selected', on);
-      b.setAttribute('aria-checked', String(on));
-      b.disabled = running || this.busy || !live;
-    }
-    n.programs.hidden = !programs.length;
-
-    for (const { key, button } of this.optionButtons) {
-      const s = this.e('switch', key);
-      button.hidden = !s;
-      const on = s?.state === 'on';
-      button.classList.toggle('selected', on);
-      button.setAttribute('aria-pressed', String(on));
-      button.disabled = running || this.busy || !live || !s || s.state === 'unavailable';
-    }
-
-    const startBtn = n.start as HTMLButtonElement;
-    startBtn.replaceChildren(icon(running ? 'mdi:progress-clock' : 'mdi:play'), el('span', '', running ? (op === 'pause' ? 'Paused' : 'Running') : 'Start'));
-    startBtn.disabled = running || this.busy || !live || !remote || door === 'open' || op === 'unavailable';
-
-    const confirming = Date.now() - this.confirmStop < CONFIRM_MS;
-    const stopBtn = n.stop as HTMLButtonElement;
-    stopBtn.replaceChildren(icon('mdi:stop'), el('span', '', confirming ? 'Tap to stop' : 'Stop'));
-    stopBtn.classList.toggle('confirm', confirming);
-    stopBtn.disabled = !running || this.busy || !live;
   }
 }
