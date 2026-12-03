@@ -1,0 +1,81 @@
+:host {
+  display: block;
+  height: 100%;
+  container-type: inline-size;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+ha-icon { --mdc-icon-size: 18px; }
+[hidden] { display: none !important; }
+
+/* Theme colours (glass, panel, text, focus, water) come from glass.css: .light and .dark. */
+
+.washer {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(96px, 1fr) auto;
+  gap: 14px;
+  padding: 22px;
+  color: var(--fg);
+  background: var(--panel);
+  backdrop-filter: blur(24px);
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  min-width: 0;
+}
+
+header { display: flex; align-items: flex-start; gap: 12px; }
+.titles { flex: 1; min-width: 0; }
+h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maker { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.status { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--fg); }
+.detail { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.chip {
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  background: var(--well); border-radius: 999px; padding: 6px 11px; white-space: nowrap;
+}
+.chip.warn { color: var(--warn); }
+.chip { align-self: flex-start; display: inline-flex; align-items: center; height: 26px; margin-top: 10px; }
+
+.icon-button {
+  flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; margin-top: 6px;
+  display: grid; place-items: center; color: var(--fg); background: var(--well);
+}
+
+.stage { display: grid; place-items: center; min-height: 0; }
+.product { height: clamp(150px, 46cqi, 230px); width: auto; display: block; filter: drop-shadow(0 16px 14px rgba(0, 0, 0, .22)); }
+.product[hidden], .product-fallback[hidden] { display: none; }
+.product-fallback { color: var(--muted); opacity: .5; }
+.product-fallback ha-icon { --mdc-icon-size: 88px; }
+
+.ring {
+  --p: 0;
+  width: 64px; height: 64px; flex: none; border-radius: 50%; position: relative;
+  display: grid; place-items: center;
+  background: conic-gradient(var(--water) calc(var(--p) * 1%), var(--track) 0);
+  transition: background .6s ease;
+}
+.ring::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--raised); }
+.ring-icon, .ring-percent { position: relative; z-index: 1; }
+.ring-icon ha-icon { --mdc-icon-size: 26px; color: var(--muted); }
+.ring-percent { display: none; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ring.show-percent .ring-icon { display: none; }
+.ring.show-percent .ring-percent { display: block; }
+.washer[data-state="finished"] .ring-icon ha-icon { color: var(--water); }
+
+/* Settings sheet. It sits inside the card so the theme variables apply to it. */
+dialog {
+  border: 0; border-radius: 24px; padding: 20px; width: min(360px, 92vw);
+  color: var(--fg); background: var(--panel); backdrop-filter: blur(24px);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .35); }
+dialog label { display: grid; gap: 6px; margin-bottom: 12px; font-size: 12.5px; color: var(--muted); }
+dialog input {
+  font: inherit; color: var(--fg); background: var(--well);
+  border: 1px solid var(--border); border-radius: 12px; padding: 9px 11px;
+}
+.sheet-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.sheet-header h3 { margin: 0; font-size: 17px; }
+.sheet-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
