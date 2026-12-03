@@ -4,6 +4,7 @@ import {FlatwhiteTeslaCard} from './tesla';
 import {FlatwhiteVacuumCard} from './vacuum';
 import {FlatwhiteTvCard} from './tv';
 import {FlatwhiteDishwasherCard} from './dishwasher';
+import {FlatwhiteWasherCard} from './washer';
 import {FlatwhiteWeatherCard} from './weather';
 import {FlatwhitePrinterCard} from './printer';
 import {FlatwhiteNetworkCard} from './network';
@@ -14,6 +15,8 @@ if(!customElements.get('flatwhite-tesla-card'))customElements.define('flatwhite-
 if(!customElements.get('flatwhite-vacuum-card'))customElements.define('flatwhite-vacuum-card',FlatwhiteVacuumCard);
 if(!customElements.get('flatwhite-tv-card'))customElements.define('flatwhite-tv-card',FlatwhiteTvCard);
 if(!customElements.get('flatwhite-dishwasher-card'))customElements.define('flatwhite-dishwasher-card',FlatwhiteDishwasherCard);
+// The home card creates the washer card with `new`, so it must be defined before any home card builds.
+if(!customElements.get('flatwhite-washer-card'))customElements.define('flatwhite-washer-card',FlatwhiteWasherCard);
 if(!customElements.get('flatwhite-printer-card'))customElements.define('flatwhite-printer-card',FlatwhitePrinterCard);
 if(!customElements.get('flatwhite-network-card'))customElements.define('flatwhite-network-card',FlatwhiteNetworkCard);
 if(!customElements.get('flatwhite-energy-card'))customElements.define('flatwhite-energy-card',FlatwhiteEnergyCard);
@@ -25,6 +28,7 @@ if(!registry.some((c:any)=>c.type==='flatwhite-tesla-card'))registry.push({type:
 if(!registry.some((c:any)=>c.type==='flatwhite-vacuum-card'))registry.push({type:'flatwhite-vacuum-card',name:'Robot vacuum',description:'Live map, rooms, start / pause / dock and cleaning mode for Dreame and Mova vacuums.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-tv-card'))registry.push({type:'flatwhite-tv-card',name:'TV',description:'Your TV showing today\'s Two of a Kind illustration, with power, volume, apps and sources.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-dishwasher-card'))registry.push({type:'flatwhite-dishwasher-card',name:'Dishwasher',description:'Progress, finish time, programs, options, start and stop for Home Connect dishwashers.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-washer-card'))registry.push({type:'flatwhite-washer-card',name:'Washing machine',description:'Cycle, time left, door, problems and TwinDos detergent levels for Miele washing machines.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-printer-card'))registry.push({type:'flatwhite-printer-card',name:'3D printer',description:'Progress, camera, temperatures and AMS filament for Bambu Lab printers.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-network-card'))registry.push({type:'flatwhite-network-card',name:'Network',description:'Internet status, speed test and Tailscale devices.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-energy-card'))registry.push({type:'flatwhite-energy-card',name:'Electricity',description:'Your meter\'s latest day, hour by hour by rate, the week and the month.',preview:false});

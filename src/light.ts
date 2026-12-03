@@ -10,16 +10,22 @@
  * The light rests where the sun would be for the time of day, follows the
  * cursor on a Mac, and jumps to a fingertip on touch before drifting home.
  * Nothing animates while nothing changes, so an always-on iPad stays idle.
+ *
+ * Performance: these properties feed box-shadow on panels that also use backdrop-filter, and
+ * Safari repaints those expensively. So values are written only when they change, and the
+ * panels are not recalculated on every scroll frame, only once scrolling settles.
  */
 export class Lighting {
   private panels: HTMLElement[] = [];
   private rects = new Map<HTMLElement, DOMRect>();
+  private written = new Map<HTMLElement, string[]>();
   private light = { x: 0, y: 0 };
   private target = { x: 0, y: 0 };
   private raf = 0;
   private dirty = true;
   private pointerInside = false;
   private release?: ReturnType<typeof setTimeout>;
+  private settle?: ReturnType<typeof setTimeout>;
   private readonly canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -30,22 +36,24 @@ export class Lighting {
     host.addEventListener('pointermove', this.onMove, { passive: true });
     host.addEventListener('pointerleave', this.onLeave, { passive: true });
     host.addEventListener('pointerdown', this.onDown, { passive: true });
-    document.addEventListener('scroll', this.invalidate, { passive: true, capture: true });
+    document.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
     window.addEventListener('resize', this.invalidate, { passive: true });
   }
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.settle);
     this.host.removeEventListener('pointermove', this.onMove);
     this.host.removeEventListener('pointerleave', this.onLeave);
     this.host.removeEventListener('pointerdown', this.onDown);
-    document.removeEventListener('scroll', this.invalidate, { capture: true });
+    document.removeEventListener('scroll', this.onScroll, { capture: true });
     window.removeEventListener('resize', this.invalidate);
   }
 
   /** Replace the set of lit panels (after each rebuild). */
   setPanels(panels: HTMLElement[]) {
     this.panels = panels;
+    this.written.clear();
     this.invalidate();
   }
 
@@ -53,7 +61,10 @@ export class Lighting {
   rest() {
     if (this.release) return;
     if (this.canHover && this.pointerInside) return;
-    this.target = this.restPoint();
+    const next = this.restPoint();
+    // Ignore sub-pixel drift: a minute's change of the sun is not worth a repaint.
+    if (Math.abs(next.x - this.target.x) < 3 && Math.abs(next.y - this.target.y) < 3) return;
+    this.target = next;
     this.kick();
   }
 
@@ -65,6 +76,13 @@ export class Lighting {
   }
 
   private invalidate = () => { this.dirty = true; this.kick(true); };
+
+  /** During a scroll nothing is written; the panels are updated once scrolling has settled. */
+  private onScroll = () => {
+    this.dirty = true;
+    clearTimeout(this.settle);
+    this.settle = setTimeout(() => this.kick(true), 160);
+  };
 
   private onMove = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && this.canHover) {
@@ -104,6 +122,15 @@ export class Lighting {
     this.raf = requestAnimationFrame(() => this.frame(once));
   }
 
+  /** Set a custom property only when its value has changed since the last write. */
+  private write(panel: HTMLElement, index: number, value: string) {
+    let values = this.written.get(panel);
+    if (!values) { values = []; this.written.set(panel, values); }
+    if (values[index] === value) return;
+    values[index] = value;
+    panel.style.setProperty(VARS[index], value);
+  }
+
   private frame(once: boolean) {
     this.raf = 0;
     const ease = this.still ? 1 : 0.16;
@@ -118,14 +145,15 @@ export class Lighting {
       const dx = cx - this.light.x;
       const dy = cy - this.light.y;
       const len = Math.hypot(dx, dy) || 1;
-      const s = panel.style;
-      s.setProperty('--px', `${(this.light.x - r.left).toFixed(1)}px`);
-      s.setProperty('--py', `${(this.light.y - r.top).toFixed(1)}px`);
-      s.setProperty('--ang', `${((Math.atan2(-dy, -dx) * 180) / Math.PI + 90).toFixed(1)}deg`);
-      s.setProperty('--sx', (dx / len).toFixed(3));
-      s.setProperty('--sy', (dy / len).toFixed(3));
+      this.write(panel, 0, `${(this.light.x - r.left).toFixed(0)}px`);
+      this.write(panel, 1, `${(this.light.y - r.top).toFixed(0)}px`);
+      this.write(panel, 2, `${((Math.atan2(-dy, -dx) * 180) / Math.PI + 90).toFixed(0)}deg`);
+      this.write(panel, 3, (dx / len).toFixed(2));
+      this.write(panel, 4, (dy / len).toFixed(2));
     }
     const moving = Math.abs(this.target.x - this.light.x) + Math.abs(this.target.y - this.light.y) > 0.6;
     if (moving && !once) this.kick();
   }
 }
+
+const VARS = ['--px', '--py', '--ang', '--sx', '--sy'] as const;

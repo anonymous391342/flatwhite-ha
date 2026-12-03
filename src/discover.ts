@@ -9,10 +9,10 @@ import type {Hass} from './types';
 export interface Room {id:string;name:string;icon:string;}
 export interface Light {entity:string;name:string;room:string;icon?:string;door?:string;}
 export interface Media {entity:string;name:string;room:string;}
-type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energy';
+type Card='tv'|'coffee'|'dishwasher'|'vacuum'|'tesla'|'printer'|'network'|'energy'|'washer';
 export interface Discovered {
   weather?:string;coffee?:{entity:string};rooms?:Room[];lights?:Light[];media?:Media[];tv?:string;
-  tesla?:{prefix:string;name?:string};vacuum?:string;printer?:{prefix:string;name?:string};dishwasher?:string;
+  tesla?:{prefix:string;name?:string};vacuum?:string;printer?:{prefix:string;name?:string};dishwasher?:string;washer?:{prefix:string;name?:string};
   network?:{ping?:string;speedtest?:string;dns?:string;devices?:{prefix:string;name?:string;icon?:string}[]};
   energy?:{statistic:string;cost?:string;power?:string};
   placement?:Partial<Record<Card,string>>;
@@ -86,6 +86,9 @@ function run(hass:Hass,exclude:Set<string>):Discovered{
   const isDish=(id:string)=>{const d=device(id);return /dish|geschirr|vaisselle|stoviglie|vaatwas|lavavajillas/i.test([id,friendly(id),d?.name,d?.name_by_user,d?.model].join(' '));};
   const dish=find('sensor','_operation_state',['home_connect'],isDish);
   if(dish){out.dishwasher=dish;place('dishwasher',dish);}
+  // Washer: the spin speed sensor exists only on washing machines, which keeps it apart from the dishwasher's programme sensor.
+  const washer=ids.find(id=>prefixOf(id,'sensor','_spin_speed')!==undefined&&platform(id)==='miele');
+  if(washer){const d=device(washer);out.washer={prefix:prefixOf(washer,'sensor','_spin_speed')!,name:d?.name_by_user||d?.name||undefined};place('washer',washer);}
 
   // Network: shown when there is at least an internet check or a speed test.
   const ping=ids.find(id=>id.startsWith('binary_sensor.')&&platform(id)==='ping'&&/^binary_sensor\.\d/.test(id))||ids.find(id=>id.startsWith('binary_sensor.')&&platform(id)==='ping');

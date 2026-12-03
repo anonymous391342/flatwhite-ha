@@ -1,7 +1,8 @@
-import { el, icon, connected, emitError, type Hass, type Entity } from './types';
+import { el, icon, button, connected, emitError, loadPrefs, savePrefs, type Hass, type Entity } from './types';
 import css from './dishwasher.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
+import { MIELE_STATE, STATE, RUNNING, num, clamp, parseDate, dotCss, textField } from './miele';
 
 /**
  * Dishwasher card for Home Connect (Bosch / Siemens / Neff) and Miele@home dishwashers:
@@ -19,6 +20,10 @@ export interface DishwasherConfig {
    */
   prefix: string;
   name?: string;
+  /** Brand shown under the name, e.g. "Miele". */
+  maker?: string;
+  /** Model shown under the name, e.g. "G7310". */
+  model?: string;
 }
 
 const PROGRAMS: Record<string, string> = {
@@ -31,34 +36,15 @@ const OPTIONS: [string, string, string][] = [
   ['intensive_zone', 'Intensive zone', 'mdi:arrow-collapse-down'],
   ['hygiene', 'Hygiene+', 'mdi:shield-check-outline'],
 ];
-const STATE: Record<string, string> = {
-  inactive: 'Off', ready: 'Ready', delayedstart: 'Delayed start', run: 'Washing', pause: 'Paused',
-  actionrequired: 'Needs attention', finished: 'Finished', error: 'Error', aborting: 'Stopping',
-};
-/**
- * Miele operation states mapped to the card's state names.
- * "in_use" is confirmed from a live run. The others are still guesses until I see them.
- */
-const MIELE_STATE: Record<string, string> = {
-  off: 'inactive', on: 'ready', in_use: 'run', programmed: 'delayedstart', waiting_to_start: 'delayedstart',
-  pause: 'pause', finished: 'finished', failure: 'error',
-  action_required: 'actionrequired', aborting: 'aborting',
-};
-const RUNNING = new Set(['run', 'pause', 'delayedstart', 'aborting']);
 const CONFIRM_MS = 4000;
 
-/** Miele footer dots, using the same glass palette as coffee.css. */
-const CONSUMABLE_CSS = `
-.dishwasher.light { --fg: #202a36; --muted: #546170; --c-ok: #287941; --c-low: #966810; --c-empty: #a02f30; --c-idle: #546170; }
-.dishwasher.dark { --fg: #f6f8fb; --muted: #c0c9d7; --c-ok: #8bcb9a; --c-low: #e6c16d; --c-empty: #ffb5ad; --c-idle: #c0c9d7; }
-.dishwasher.miele { grid-template-rows: auto minmax(100px, 1fr) auto; }
-.consumables { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12px; color: var(--muted); }
-.consumable { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.consumable .dot { height: 6px; width: 6px; border-radius: 50%; flex: none; background: var(--c-idle); }
-.consumable .dot[data-level="ok"] { background: var(--c-ok); }
-.consumable .dot[data-level="low"] { background: var(--c-low); }
-.consumable .dot[data-level="empty"] { background: var(--c-empty); }
-`;
+/** Dishwasher consumables: green at 60% and above, yellow from 30% to below 60%, red below 30%. */
+function levelOf(v: number) {
+  if (!Number.isFinite(v)) return 'unknown';
+  if (v >= 60) return 'ok';
+  if (v >= 30) return 'low';
+  return 'empty';
+}
 
 export function programName(option: string) {
   const key = option.replace(/^.*_program_/, '');
@@ -80,23 +66,6 @@ interface Snapshot {
   remote: boolean;
   controls: boolean; // false = status only, hide programs, options and start/stop
 }
-
-const num = (v?: string) => (v === undefined || v === '' ? NaN : Number(v));
-const clamp = (n: number) => Math.max(0, Math.min(100, n));
-function parseDate(v?: string) {
-  if (!v || Number.isFinite(Number(v))) return undefined;
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? undefined : d;
-}
-
-/** green at 60% and above, yellow from 30% to below 60%, red below 30%. */
-function levelOf(v: number) {
-  if (!Number.isFinite(v)) return 'unknown';
-  if (v >= 60) return 'ok';
-  if (v >= 30) return 'low';
-  return 'empty';
-}
-const percent = (v: number) => (Number.isFinite(v) ? `${Math.round(v)}%` : '—');
 
 function homeConnect(get: Get, p: string): Snapshot {
   const id = (domain: string, suffix: string) => `${domain}.${p}_${suffix}`;
@@ -148,9 +117,12 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: DishwasherConfig = { prefix: '' };
   private data?: Hass;
+  private prefs: Record<string, string> = {};
   private nodes: Record<string, HTMLElement> = {};
   private optionButtons: { key: string; button: HTMLButtonElement }[] = [];
   private consumableNodes: { key: string; item: HTMLElement; dot: HTMLElement }[] = [];
+  private inputs: Record<string, HTMLInputElement> = {};
+  private sheet?: HTMLDialogElement;
   private busy = false;
   private confirmStop = 0;
   private confirmTimer?: ReturnType<typeof setTimeout>;
@@ -161,6 +133,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   setConfig(config: DishwasherConfig) {
     if (!config.prefix) throw new Error('Set the dishwasher entity prefix, e.g. "dishwasher".');
     this.config = { ...config };
+    this.prefs = loadPrefs(this.key);
     this.build();
     this.update();
   }
@@ -171,6 +144,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   getCardSize() { return 5; }
   getGridOptions() { return { columns: 12, rows: 4, min_columns: 6, min_rows: 3 }; }
 
+  private get key() { return 'flatwhite-dishwasher:' + this.config.prefix; }
   private eid(domain: string, suffix: string) { return `${domain}.${this.config.prefix}_${suffix}`; }
   private e(domain: string, suffix: string): Entity | undefined { return this.data?.states[this.eid(domain, suffix)]; }
 
@@ -192,7 +166,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private build() {
     if (this.nodes.card || !this.config.prefix) return;
     const style = el('style');
-    style.textContent = css + glass + CONSUMABLE_CSS;
+    style.textContent = css + glass + dotCss('dishwasher') + `.dishwasher.miele { grid-template-rows: auto minmax(100px, 1fr) auto; }`;
     const card = el('article', 'dishwasher light');
     this.nodes.card = card;
 
@@ -206,17 +180,20 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     ring.append(ringIcon, this.nodes.percent);
     const titles = el('div', 'titles');
     this.nodes.name = el('h2');
+    this.nodes.maker = el('p', 'maker');
     this.nodes.status = el('p', 'status');
     this.nodes.detail = el('p', 'detail');
-    titles.append(this.nodes.name, this.nodes.status, this.nodes.detail);
+    titles.append(this.nodes.name, this.nodes.maker, this.nodes.status, this.nodes.detail);
     this.nodes.door = el('span', 'chip');
+    this.nodes.settings = button('Machine settings', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings');
+    head.append(ring, titles, this.nodes.settings, this.nodes.door);
+
+    const stage = el('div', 'stage');
     const product = el('img', 'product');
     const glyph = el('span', 'product-fallback');
     glyph.append(icon('mdi:dishwasher'));
     bindPhoto(product, photoUrl('dishwasher.webp'), glyph);
     product.alt = '';
-    head.append(ring, titles, this.nodes.door);
-    const stage = el('div', 'stage');
     stage.append(product, glyph);
 
     this.nodes.programs = el('div', 'programs');
@@ -264,9 +241,46 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.error.setAttribute('role', 'alert');
     this.nodes.error.hidden = true;
 
-    card.append(head, stage, this.nodes.programs, options, actions, footer, this.nodes.error);
+    // Settings sheet: name, brand and model, saved per browser.
+    const sheet = el('dialog') as HTMLDialogElement;
+    this.sheet = sheet;
+    sheet.setAttribute('aria-label', 'Machine settings');
+    const sheetHeader = el('div', 'sheet-header');
+    sheetHeader.append(
+      el('h3', '', 'Machine settings'),
+      button('Close settings', 'mdi:close', () => this.sheet?.close()),
+    );
+    sheet.append(sheetHeader);
+    const add = (key: string, label: string, placeholder: string) => {
+      const f = textField(label, this.prefs[key] ?? '', placeholder, (v) => this.setPref(key, v));
+      this.inputs[key] = f.input;
+      sheet.append(f.label);
+    };
+    add('name', 'Name', this.config.name || 'Dishwasher');
+    add('maker', 'Brand', this.config.maker || 'e.g. Miele');
+    add('model', 'Model', this.config.model || 'e.g. G7310');
+    sheet.append(el('p', 'sheet-note', 'Saved on this browser. Leave a field empty to use the default.'));
+    sheet.addEventListener('click', (e) => {
+      const r = sheet.getBoundingClientRect();
+      const m = e as MouseEvent;
+      if (m.clientX < r.left || m.clientX > r.right || m.clientY < r.top || m.clientY > r.bottom) sheet.close();
+    });
+
+    card.append(head, stage, this.nodes.programs, options, actions, footer, this.nodes.error, sheet);
     this.root.replaceChildren(style, card);
     this.applyAppearance();
+  }
+
+  private openSettings() {
+    for (const [key, input] of Object.entries(this.inputs)) input.value = this.prefs[key] ?? '';
+    this.sheet?.showModal();
+  }
+
+  private setPref(key: string, value: string) {
+    if (value) this.prefs[key] = value;
+    else delete this.prefs[key];
+    savePrefs(this.key, this.prefs);
+    this.update();
   }
 
   private async call(domain: string, service: string, data: Record<string, unknown>) {
@@ -322,7 +336,6 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const stored = num(this.data?.states[`input_number.${p}_rinse_aid_stored`]?.state);
     const live = num(this.data?.states[`sensor.${p}_rinse_aid_level`]?.state);
     const salt = num(this.data?.states[`sensor.${p}_salt_level`]?.state);
-    // Helper first; live sensor only when idle, because it reads 100% during a run.
     const rinse = Number.isFinite(stored) ? stored : running ? NaN : live;
     const levels: Record<string, number> = { rinse, salt };
     for (const c of this.consumableNodes) c.dot.dataset.level = levelOf(levels[c.key]);
@@ -336,7 +349,10 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const running = RUNNING.has(s.op);
     const current = running && s.active && s.active !== 'unknown' ? s.active : s.selected;
 
-    n.name.textContent = this.config.name || 'Dishwasher';
+    n.name.textContent = this.prefs.name || this.config.name || 'Dishwasher';
+    const maker = [this.prefs.maker || this.config.maker, this.prefs.model || this.config.model].filter(Boolean).join(' ');
+    n.maker.textContent = maker;
+    n.maker.hidden = !maker;
     n.card.dataset.state = s.op;
     n.status.textContent = [
       STATE[s.op] ?? (s.op === 'unavailable' ? 'Unavailable' : s.op),

@@ -62,6 +62,7 @@ export class FlatwhiteWeatherCard extends HTMLElement {
   private fetchedFor = '';
   private fetchedAt = 0;
   private timer?: ReturnType<typeof setInterval>;
+  private renderedSig = '';
 
   static get observedAttributes() { return ['appearance']; }
   attributeChangedCallback() { this.applyAppearance(); }
@@ -154,6 +155,11 @@ export class FlatwhiteWeatherCard extends HTMLElement {
     const n = this.nodes;
     const e = this.entity;
     if (!n.card || !e) return;
+    // Skip the rebuild when nothing shown has changed: Safari loses the page's scroll position when these nodes are replaced.
+    const stamp = new Date();
+    const sig = [e.state, JSON.stringify(e.attributes), JSON.stringify(this.daily), JSON.stringify(this.hourly), stamp.getHours(), stamp.getMinutes(), this.locale].join('|');
+    if (sig === this.renderedSig) return;
+    this.renderedSig = sig;
     const a = e.attributes;
     const unit = a.temperature_unit || '°C';
     const now = new Date();
