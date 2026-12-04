@@ -90,6 +90,9 @@ export class FlatwhiteEinkCard extends HTMLElement {
     const dark = this.getAttribute('appearance') === 'dark';
     card.classList.toggle('dark', dark);
     card.classList.toggle('light', !dark);
+    const host = this.nodes.sheetHost;
+    host?.classList.toggle('dark', dark);
+    host?.classList.toggle('light', !dark);
   }
 
   private build() {
@@ -129,7 +132,10 @@ export class FlatwhiteEinkCard extends HTMLElement {
     battery.setAttribute('aria-label', 'Battery');
     this.nodes.dot = el('span', 'dot');
     this.nodes.dot.setAttribute('aria-hidden', 'true');
-    battery.append(this.nodes.dot, el('span', 'battery-label', 'Battery'));
+    const indicator = el('span', 'indicator');
+    this.nodes.batteryLabel = el('span', '', 'Battery');
+    indicator.append(this.nodes.dot, this.nodes.batteryLabel);
+    battery.append(indicator);
 
     this.nodes.error = el('p', 'error');
     this.nodes.error.setAttribute('role', 'alert');
@@ -166,8 +172,13 @@ export class FlatwhiteEinkCard extends HTMLElement {
       if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) sheet.close();
     });
 
-    card.append(frame, info, battery, this.nodes.error, sheet);
-    this.root.replaceChildren(style, card);
+    // The sheet sits beside the card, not inside it (as on the coffee card), so the card's
+    // backdrop-filter doesn't wrap it. The wrapper carries the theme class for the sheet.
+    card.append(frame, info, battery, this.nodes.error);
+    const sheetHost = el('div', 'sheet-host');
+    this.nodes.sheetHost = sheetHost;
+    sheetHost.append(sheet);
+    this.root.replaceChildren(style, card, sheetHost);
     this.applyAppearance();
   }
 
@@ -269,6 +280,7 @@ export class FlatwhiteEinkCard extends HTMLElement {
 
     const battery = numberOf(this.e('sensor', 'battery')?.state);
     n.dot.dataset.level = batteryLevel(battery);
+    n.batteryLabel.title = Number.isFinite(battery) ? `Battery ${Math.round(battery)}%` : '';
 
     for (const { suffix, select } of this.selects) {
       const entity = this.e('select', suffix);

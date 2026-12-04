@@ -116,6 +116,7 @@ h1 { font-size: 40px; font-weight: 700; letter-spacing: -.035em; line-height: 1.
 .bento > * { grid-column: span 4; min-width: 0; }
 .bento > .lights-section, .bento > .glances, .bento > .empty-room { grid-column: 1 / -1; }
 flatwhite-coffee-card, .media-card, flatwhite-humidity-card { min-height: 380px; }
+flatwhite-humidity-card { min-height: 420px; }
 /* Overview composition: weather wide beside the rooms; listening, coffee and TV; lights; dishwasher, car, vacuum. */
 .bento > flatwhite-weather-card { order: 1; grid-column: span 8; }
 .bento > .rooms-card { order: 2; }

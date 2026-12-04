@@ -16,7 +16,7 @@ export interface DishwasherConfig {
   brand?: 'home_connect' | 'miele';
   /**
    * home_connect: entity prefix, e.g. "dishwasher" for sensor.dishwasher_operation_state.
-   * miele: base entity name, e.g. "dishwasher" for sensor.dishwasher and sensor.dishwasher_programme.
+   * miele: base entity name, e.g. "kitchen_dishwasher" for sensor.kitchen_dishwasher_state and sensor.kitchen_dishwasher_programme.
    */
   prefix: string;
   name?: string;
@@ -89,7 +89,7 @@ function homeConnect(get: Get, p: string): Snapshot {
 }
 
 function miele(get: Get, p: string): Snapshot {
-  const st = get(`sensor.${p}`)?.state ?? 'unavailable';
+  const st = get(`sensor.${p}_state`)?.state ?? 'unavailable';
   const op = MIELE_STATE[st] ?? st;
   const prog = get(`sensor.${p}_programme`)?.state ?? '';
   const program = prog === 'no_program' || prog === 'unknown' ? '' : prog;
@@ -405,7 +405,6 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
 
     n.door.textContent = s.door === 'open' ? 'Door open' : s.door === 'locked' ? 'Locked' : s.door === 'closed' ? 'Door closed' : '';
     n.door.hidden = !n.door.textContent;
-    n.door.classList.toggle('warn', s.door === 'open');
 
     // Miele: consumables footer. Home Connect: program chips and controls.
     n.footer.hidden = s.controls;

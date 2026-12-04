@@ -10,7 +10,7 @@ import { MIELE_STATE, STATE, RUNNING, num, clamp, parseDate, titleCase, dotCss, 
  */
 export interface WasherConfig {
   type?: string;
-  /** Base entity name, e.g. "bathroom_washing_machine" for sensor.bathroom_washing_machine. */
+  /** Base entity name, e.g. "bathroom_washing_machine" for sensor.bathroom_washing_machine_state. */
   prefix: string;
   name?: string;
   /** Brand shown under the name, e.g. "Miele". */
@@ -48,7 +48,7 @@ interface Snapshot {
 }
 
 function read(get: Get, p: string): Snapshot {
-  const st = get(`sensor.${p}`)?.state ?? 'unavailable';
+  const st = get(`sensor.${p}_state`)?.state ?? 'unavailable';
   const op = MIELE_STATE[st] ?? st;
   const prog = get(`sensor.${p}_programme`)?.state ?? '';
   const program = prog === 'no_program' || prog === 'unknown' ? '' : prog;
@@ -275,7 +275,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     const chip = s.problem ? 'Check machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';
     n.chip.textContent = chip;
     n.chip.hidden = !chip;
-    n.chip.classList.toggle('warn', s.problem || s.door === 'open');
+    n.chip.classList.toggle('warn', s.problem);
 
     for (const d of this.dots) {
       const level = levelOf(num(this.data.states[`sensor.${p}_${d.level}`]?.state));

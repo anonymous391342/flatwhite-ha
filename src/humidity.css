@@ -1,14 +1,21 @@
 /* Humidity card. Only what differs from the coffee card; the layout, photo and theme tokens come from coffee.css. */
 .dot[data-state=ready] { background: var(--success); }
-.dot[data-state=refill] { background: var(--danger); }
+.dot[data-state=refill] { background: var(--refill); }
 .dot[data-state=running] { background: var(--info); }
 
-.signature.light, .glass.light { --info: #2d6bcc; }
-.signature.dark, .glass.dark { --info: #8dbcf0; }
+.signature.light, .glass.light { --info: #2d6bcc; --on-blue: #2d6bcc; --info-fg: #ffffff; --refill: #c62828; }
+.signature.dark, .glass.dark { --info: #8dbcf0; --on-blue: #2f6fc0; --info-fg: #ffffff; --refill: #ff4d4d; }
+
+/* Power button when the humidifiers are on: blue, not the coffee card's dark fill. */
+.power.on { background: var(--on-blue); color: var(--info-fg); }
 
 .speeds .segment { font-size: 12px; min-width: 0; padding: 0 9px; }
+/* The water indicator sits on the right. */
+footer { justify-content: flex-end; }
+/* Selected speed: blue like the power button, not the coffee card's dark fill. */
+.speeds .segment.selected { background: var(--on-blue); color: var(--info-fg); }
 .control-row { min-width: 0; }
 .speeds { flex-wrap: nowrap; }
+/* The coffee card has two control rows (temperature and steam), this card has one. Reserve the same height and sit the speed row at the bottom, so the photo and reading line up with the coffee card. */
+.controls { min-height: 91px; align-content: end; }
 
-/* The photo fills its area on the card instead of stopping at the coffee card's 250px cap. */
-.humidity .photo { max-height: none; }

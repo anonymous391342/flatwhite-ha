@@ -1,5 +1,5 @@
 import { photo as photoUrl, bindPhoto } from './photos';
-import { el, button, connected, loadPrefs, savePrefs, type Hass } from './types';
+import { el, button, connected, type Hass } from './types';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import humidity from './humidity.css' with { type: 'text' };
@@ -29,7 +29,8 @@ const TICK_MS = 30_000;
 
 const valid = (s?: string) => !!s && s !== 'unknown' && s !== 'unavailable';
 const num = (s?: string) => (valid(s) ? Number(s) : NaN);
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Water tank sensors (device class moisture): "on" = water present, "off" = empty. */
+const isEmpty = (s?: string) => s === 'off' || s?.toLowerCase() === 'empty';
 /** humidifier.living_room_humidifier_r → binary_sensor.living_room_humidifier_r_water_tank */
 const waterSensor = (id: string) => id.replace(/^humidifier\./, 'binary_sensor.') + '_water_tank';
 
@@ -67,14 +68,11 @@ export class FlatwhiteHumidityCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: HumidityConfig = { sensor: '', humidifiers: [] };
   private data?: Hass;
-  private preferences: Record<string, string> = {};
   private pending = false;
   private error = '';
   private timer?: ReturnType<typeof setInterval>;
   private nodes: Record<string, HTMLElement> = {};
   private speeds: HTMLButtonElement[] = [];
-  private styleSelect?: HTMLSelectElement;
-  private sheet?: HTMLDialogElement;
   private history: { t: number; v: number }[] = [];
   private historyAt = 0;
   private historyBusy = false;
@@ -86,7 +84,6 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     const changed = this.config.sensor !== config.sensor || this.config.humidifiers.join() !== config.humidifiers.join();
     this.config = { ...config };
     if (changed) {
-      this.preferences = loadPrefs(this.key);
       this.history = [];
       this.historyAt = 0;
     }
@@ -128,14 +125,11 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     };
   }
 
-  private get key() {
-    return 'flatwhite-humidity:' + this.config.sensor;
-  }
   private entity(id?: string) {
     return id ? this.data?.states[id] : undefined;
   }
   private get cardStyle() {
-    return this.preferences.style || this.config.style || 'signature';
+    return this.config.style || 'signature';
   }
   /** Target humidity in %, or NaN when it cannot be worked out. */
   private get target(): number {
@@ -153,7 +147,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     return modes.reduce((best, m) => ((SPEED_RANK[m] ?? 0) > (SPEED_RANK[best] ?? 0) ? m : best));
   }
   private get waterLow() {
-    return this.config.humidifiers.filter((id) => this.entity(waterSensor(id))?.state === 'on');
+    return this.config.humidifiers.filter((id) => isEmpty(this.entity(waterSensor(id))?.state));
   }
   private get waterKnown() {
     return this.config.humidifiers.some((id) => valid(this.entity(waterSensor(id))?.state));
@@ -174,7 +168,6 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     this.nodes.title = el('h2');
     heading.append(this.nodes.title, el('span', 'maker', 'Philips'));
     header.append(heading);
-    header.append(button('Humidifier appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'));
     this.nodes.power = button('Turn humidifiers on', 'mdi:power', () => void this.power(), 'icon-button power');
     header.append(this.nodes.power);
     card.append(header);
@@ -189,7 +182,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     this.nodes.value = el('span', 'value', '—');
     this.nodes.unit = el('span', 'unit', '%');
     reading.append(this.nodes.value, this.nodes.unit);
-    this.nodes.caption = el('div', 'caption', 'Target');
+    this.nodes.caption = el('div', 'caption', 'Target humidity');
     read.append(this.nodes.status, this.nodes.detail, reading, this.nodes.caption);
     this.nodes.photo = el('img', 'photo');
     body.append(read, this.nodes.photo);
@@ -215,61 +208,19 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     controls.append(speedRow);
     card.append(controls);
 
-    // Footer: water and speed dots
+    // Footer: water dot
     const footer = el('footer');
     const waterIndicator = el('span', 'indicator');
     this.nodes.waterDot = el('span', 'dot');
     this.nodes.waterDot.setAttribute('aria-hidden', 'true');
     waterIndicator.append(this.nodes.waterDot, el('span', '', 'Water'));
     this.nodes.waterIndicator = waterIndicator;
-    const speedIndicator = el('span', 'indicator');
-    this.nodes.speedDot = el('span', 'dot');
-    this.nodes.speedDot.setAttribute('aria-hidden', 'true');
-    this.nodes.speedText = el('span', '', 'Off');
-    speedIndicator.append(this.nodes.speedDot, this.nodes.speedText);
-    this.nodes.speedIndicator = speedIndicator;
-    footer.append(waterIndicator, speedIndicator);
+    footer.append(waterIndicator);
     card.append(footer);
 
     this.nodes.error = el('p', 'error');
     this.nodes.error.setAttribute('role', 'alert');
     card.append(this.nodes.error);
-
-    // Appearance sheet
-    const sheet = el('dialog');
-    this.sheet = sheet;
-    sheet.setAttribute('aria-label', 'Humidifier appearance');
-    const sheetHeader = el('div', 'sheet-header');
-    sheetHeader.append(el('h3', '', 'Humidifier appearance'), button('Close appearance settings', 'mdi:close', () => sheet.close()));
-    const label = el('label');
-    label.append(el('span', '', 'Style'));
-    const select = el('select');
-    select.setAttribute('aria-label', 'Style');
-    for (const [value, text] of [['signature', 'Classic'], ['glass', 'Liquid Glass']]) {
-      const o = el('option', '', text);
-      o.value = value;
-      select.append(o);
-    }
-    select.addEventListener('change', () => {
-      this.preferences.style = select.value;
-      savePrefs(this.key, this.preferences);
-      this.update();
-    });
-    label.append(select);
-    this.styleSelect = select;
-        sheet.append(sheetHeader, label, el('p', 'sheet-note', 'Appearance saves on this browser.'));
-    sheet.addEventListener('click', (e) => {
-      if (e.target !== sheet) return;
-      const r = sheet.getBoundingClientRect();
-      const m = e as MouseEvent;
-      if (m.clientX < r.left || m.clientX > r.right || m.clientY < r.top || m.clientY > r.bottom) sheet.close();
-    });
-    this.root.append(sheet);
-  }
-
-  private openSettings() {
-    if (this.styleSelect) this.styleSelect.value = this.cardStyle;
-    this.sheet?.showModal();
   }
 
   private update() {
@@ -305,9 +256,13 @@ export class FlatwhiteHumidityCard extends HTMLElement {
       : low.length
         ? 'Refill water'
         : !on
-          ? 'Off'
-          : gap <= 0
-            ? 'At target'
+          ? gap < 0
+            ? 'Standby'
+            : 'Off'
+          : gap < 0
+            ? 'Above target'
+            : gap === 0
+              ? 'At target'
             : gap <= 2
               ? 'Almost there'
               : 'Humidifying';
@@ -320,7 +275,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
 
     this.nodes.value.textContent = Number.isFinite(current) ? String(current) : '—';
     this.nodes.unit.textContent = Number.isFinite(current) ? '%' : '';
-    this.nodes.caption.textContent = Number.isFinite(target) ? `Target ${target}%` : 'Target unknown';
+    this.nodes.caption.textContent = Number.isFinite(target) ? `Target humidity ${target}%` : 'Target humidity unknown';
 
     // Above target the humidifiers are meant to stay off, so the speed buttons are locked.
     const aboveTarget = gap < 0;
@@ -341,9 +296,6 @@ export class FlatwhiteHumidityCard extends HTMLElement {
 
     const waterState = !this.waterKnown ? 'Unavailable' : low.length ? 'Refill needed' : 'OK';
     this.mark('water', low.length ? 'refill' : this.waterKnown ? 'ready' : 'inactive', `Water: ${waterState}`);
-    const speedLabel = on ? SPEED_LABELS[speed] ?? capital(speed) : 'Off';
-    this.nodes.speedText.textContent = speedLabel;
-    this.mark('speed', on ? 'running' : 'inactive', `Speed: ${speedLabel}`);
 
     this.nodes.error.textContent = this.error;
     this.nodes.error.hidden = !this.error;
@@ -357,7 +309,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     }
   }
 
-  private mark(name: 'water' | 'speed', state: string, label: string) {
+  private mark(name: 'water', state: string, label: string) {
     this.nodes[name + 'Dot'].dataset.state = state;
     this.nodes[name + 'Indicator'].title = label;
     this.nodes[name + 'Indicator'].setAttribute('aria-label', label);

@@ -40,7 +40,6 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   font-size: 12px; font-weight: 600; color: var(--muted);
   background: var(--well); border-radius: 999px; padding: 6px 11px; white-space: nowrap;
 }
-.chip.warn { color: var(--warn); }
 .chip { align-self: flex-start; display: inline-flex; align-items: center; height: 26px; margin-top: 10px; }
 .icon-button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; margin-top: 6px; display: grid; place-items: center; color: var(--fg); background: var(--well); }
 .stage { display: grid; place-items: center; min-height: 0; }

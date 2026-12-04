@@ -32,8 +32,8 @@ export function titleCase(s: string) {
 /** Footer dot palette and layout for a Miele card whose root element has the class `cls`. */
 export function dotCss(cls: string) {
   return `
-.${cls}.light { --fg: #202a36; --muted: #546170; --c-ok: #287941; --c-low: #966810; --c-empty: #a02f30; --c-idle: #546170; }
-.${cls}.dark { --fg: #f6f8fb; --muted: #c0c9d7; --c-ok: #8bcb9a; --c-low: #e6c16d; --c-empty: #ffb5ad; --c-idle: #c0c9d7; }
+.${cls}.light { --fg: #202a36; --muted: #546170; --c-ok: #287941; --c-low: #966810; --c-empty: #c62828; --c-idle: #546170; }
+.${cls}.dark { --fg: #f6f8fb; --muted: #c0c9d7; --c-ok: #8bcb9a; --c-low: #e6c16d; --c-empty: #ff4d4d; --c-idle: #c0c9d7; }
 .consumables { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12px; color: var(--muted); }
 .consumable { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .consumable .dot { height: 6px; width: 6px; border-radius: 50%; flex: none; background: var(--c-idle); }
