@@ -1,0 +1,137 @@
+:host {
+  display: block;
+  height: 100%;
+  container-type: inline-size;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+button, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled, select:disabled { cursor: default; opacity: .45; }
+button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+ha-icon { --mdc-icon-size: 18px; }
+[hidden] { display: none !important; }
+
+/* Battery dot colours. Colours and glass come from glass.css (.light / .dark). */
+.eink.dark { --c-green: #8bcb9a; --c-yellow: #e6c16d; --c-red: #ff8f85; --c-idle: #7d8ba0; }
+.eink.light { --c-green: #287941; --c-yellow: #b07d12; --c-red: #b3302f; --c-idle: #8a95a3; }
+
+.eink {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 14px 22px;
+  padding: 22px;
+  border-radius: 34px;
+  min-width: 0;
+}
+
+/* The canvas in a light, thin frame, at its real 3:4 shape. */
+.frame {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 3 / 4;
+  position: relative;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    0 10px 22px -14px var(--drop);
+}
+.shot { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 17px; }
+.shot-fallback { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+.shot-fallback ha-icon { --mdc-icon-size: 56px; }
+
+.info {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+.info-top { display: flex; align-items: flex-start; gap: 10px; }
+.titles { flex: 1; min-width: 0; }
+h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+.detail { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* Round controls, styled like the coffee card's buttons: thin edge, soft well, no shadow. */
+.icon-button, .next-button {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--well);
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.icon-button { width: 38px; height: 38px; }
+.icon-button ha-icon { --mdc-icon-size: 19px; }
+
+/* Settings button: hidden until the card is hovered or focused. Touch screens have no hover, so it stays visible there. */
+.settings { opacity: 0; transition: opacity .25s ease; }
+.eink:hover .settings, .eink:focus-within .settings, .settings:focus-visible { opacity: 1; }
+@media (hover: none) { .settings { opacity: 1; } }
+
+.next-button {
+  margin-top: auto;
+  width: 100%;
+  height: 44px;
+  border-radius: 999px;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.next-button ha-icon { --mdc-icon-size: 20px; }
+
+/* Battery: a coloured dot and a label. */
+.battery {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.dot {
+  width: 10px; height: 10px; border-radius: 50%; flex: none;
+  background: var(--c-idle);
+  transition: background-color .4s ease;
+}
+.dot[data-level="green"] { background: var(--c-green); }
+.dot[data-level="yellow"] { background: var(--c-yellow); }
+.dot[data-level="red"] { background: var(--c-red); }
+
+.error { grid-column: 1 / -1; grid-row: 3; margin: 0; font-size: 13px; color: var(--warn); }
+
+/* Settings sheet. It sits inside the card so the theme variables apply to it. */
+dialog {
+  border: 0; border-radius: 24px; padding: 20px; width: min(360px, 92vw);
+  color: var(--fg); background: var(--panel); backdrop-filter: blur(24px);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .35); }
+dialog label { display: grid; gap: 6px; margin-bottom: 12px; font-size: 12.5px; color: var(--muted); }
+dialog select {
+  color: var(--fg); background: var(--well);
+  border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px;
+}
+.sheet-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.sheet-header h3 { margin: 0; font-size: 17px; }
+.sheet-actions { display: grid; gap: 8px; margin-top: 6px; }
+.sheet-actions .secondary { width: 100%; }
+.sheet-note { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+
+/* Narrow cards stack the photo above the controls. */
+@container (max-width: 460px) {
+  .eink { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; }
+  .frame { grid-column: 1; grid-row: 1; height: auto; width: min(100%, 240px); justify-self: center; }
+  .info { grid-column: 1; grid-row: 2; }
+  .battery { grid-row: 3; }
+  .error { grid-row: 4; }
+}

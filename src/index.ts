@@ -9,6 +9,8 @@ import {FlatwhiteWeatherCard} from './weather';
 import {FlatwhitePrinterCard} from './printer';
 import {FlatwhiteNetworkCard} from './network';
 import {FlatwhiteEnergyCard} from './energy';
+import {FlatwhiteEinkCard} from './eink';
+import {FlatwhiteHumidityCard} from './humidity';
 if(!customElements.get('flatwhite-coffee-card'))customElements.define('flatwhite-coffee-card',FlatwhiteCoffeeCard);
 // The home card creates the Tesla card with `new`, so the element must be defined before any home card builds.
 if(!customElements.get('flatwhite-tesla-card'))customElements.define('flatwhite-tesla-card',FlatwhiteTeslaCard);
@@ -20,7 +22,9 @@ if(!customElements.get('flatwhite-washer-card'))customElements.define('flatwhite
 if(!customElements.get('flatwhite-printer-card'))customElements.define('flatwhite-printer-card',FlatwhitePrinterCard);
 if(!customElements.get('flatwhite-network-card'))customElements.define('flatwhite-network-card',FlatwhiteNetworkCard);
 if(!customElements.get('flatwhite-energy-card'))customElements.define('flatwhite-energy-card',FlatwhiteEnergyCard);
+if(!customElements.get('flatwhite-eink-card'))customElements.define('flatwhite-eink-card',FlatwhiteEinkCard);
 if(!customElements.get('flatwhite-weather-card'))customElements.define('flatwhite-weather-card',FlatwhiteWeatherCard);
+if(!customElements.get('flatwhite-humidity-card'))customElements.define('flatwhite-humidity-card',FlatwhiteHumidityCard);
 if(!customElements.get('flatwhite-home-card'))customElements.define('flatwhite-home-card',FlatwhiteHomeCard);
 const registry=(window as any).customCards||((window as any).customCards=[]);
 if(!registry.some((c:any)=>c.type==='flatwhite-coffee-card'))registry.push({type:'flatwhite-coffee-card',name:'La Marzocco',description:'Micra, original Mini and Mini R. Real finishes and machine controls.',preview:true});
@@ -32,5 +36,7 @@ if(!registry.some((c:any)=>c.type==='flatwhite-washer-card'))registry.push({type
 if(!registry.some((c:any)=>c.type==='flatwhite-printer-card'))registry.push({type:'flatwhite-printer-card',name:'3D printer',description:'Progress, camera, temperatures and AMS filament for Bambu Lab printers.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-network-card'))registry.push({type:'flatwhite-network-card',name:'Network',description:'Internet status, speed test and Tailscale devices.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-energy-card'))registry.push({type:'flatwhite-energy-card',name:'Electricity',description:'Your meter\'s latest day, hour by hour by rate, the week and the month.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-eink-card'))registry.push({type:'flatwhite-eink-card',name:'E-Ink canvas',description:'The photo on your BLOOMIN8 canvas, battery, next photo and sleep settings.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-weather-card'))registry.push({type:'flatwhite-weather-card',name:'Weather',description:'Now, the next hours and the week as temperature-range bars.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-humidity-card'))registry.push({type:'flatwhite-humidity-card',name:'Humidity',description:'Room humidity, target from outdoor temperature, speed and water for the humidifiers in one room.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-home-card'))registry.push({type:'flatwhite-home-card',name:'Flatwhite Home',description:'A personal Home Assistant dashboard with rooms, lights, listening and coffee.',preview:false});

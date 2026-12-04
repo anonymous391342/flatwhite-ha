@@ -115,11 +115,12 @@ h1 { font-size: 40px; font-weight: 700; letter-spacing: -.035em; line-height: 1.
 .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .bento > * { grid-column: span 4; min-width: 0; }
 .bento > .lights-section, .bento > .glances, .bento > .empty-room { grid-column: 1 / -1; }
-flatwhite-coffee-card, .media-card { min-height: 380px; }
+flatwhite-coffee-card, .media-card, flatwhite-humidity-card { min-height: 380px; }
 /* Overview composition: weather wide beside the rooms; listening, coffee and TV; lights; dishwasher, car, vacuum. */
 .bento > flatwhite-weather-card { order: 1; grid-column: span 8; }
 .bento > .rooms-card { order: 2; }
 .bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 5; }
+.bento > flatwhite-eink-card, .bento > flatwhite-humidity-card { order: 4; } /* same number as coffee: they follow it in code order */
 .bento > .lights-section { order: 6; }
 .bento > flatwhite-dishwasher-card { order: 7; } .bento > flatwhite-tesla-card { order: 8; } .bento > flatwhite-vacuum-card { order: 9; }
 .bento > flatwhite-energy-card { order: 10; grid-column: 1 / -1; }
@@ -127,8 +128,9 @@ flatwhite-coffee-card, .media-card { min-height: 380px; }
 /* The printer is a fourth appliance. With four, the appliance row is four across on a wide screen and
  * two-by-two otherwise (dishwasher + car, vacuum + printer), so no card is ever left alone on a row. */
 .bento > flatwhite-printer-card { order: 9; }
-.bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 6; }
-@container (min-width: 1360px) { .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 3; } }
+.bento > flatwhite-washer-card { order: 7; }
+.bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 6; }
+@container (min-width: 1360px) { .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 3; } }
 .bento.room-page > flatwhite-printer-card { grid-column: span 6; }
 /* Network: beside the lights on the overview, spanning from the Lights heading to the bottom of the tiles
  * (the tiles stretch to meet it); a full-width strip when the overview drops to two columns. */
@@ -266,7 +268,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 @container (max-width: 680px) {
   .bento.bento > *, .bento.room-page > * { grid-column: 1 / -1; }
   /* The four-appliance pairing rule above is more specific than `.bento.bento > *`; one column here too. */
-  .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card), .bento.room-page > flatwhite-printer-card { grid-column: 1 / -1; }
+  .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card), .bento.room-page > flatwhite-printer-card { grid-column: 1 / -1; }
   h1 { font-size: 30px; }
   .clock { display: none; }
   .page-header { flex-wrap: wrap; align-items: flex-start; }

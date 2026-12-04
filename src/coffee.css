@@ -9,3 +9,11 @@ h2:not(.wordmark){font-size:24px;font-weight:650;letter-spacing:-.025em}
 .photo{max-height:250px}
 .indicator{font-size:12px}
 .maker:not(.logo){font-size:12px}
+
+/* The machine photo sizes like the washer and dishwasher: height from the card width, no max-height cap, so the Image size setting can scale it. */
+.photo{width:auto;max-width:none;height:clamp(150px,46cqi,250px);max-height:none;min-height:0;justify-self:center}
+
+/* Settings button: hidden until the card is hovered or focused. Touch screens have no hover, so it stays visible there. */
+.settings{opacity:0;transition:opacity .25s ease}
+:host(:hover) .settings,:host(:focus-within) .settings,.settings:focus-visible{opacity:1}
+@media(hover:none){.settings{opacity:1}}

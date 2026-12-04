@@ -80,6 +80,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
   private dots: { key: string; level: string; dot: HTMLElement; text: HTMLElement; item: HTMLElement; fallback: string }[] = [];
   private inputs: Record<string, HTMLInputElement> = {};
   private sheet?: HTMLDialogElement;
+  private sizeInput?: HTMLInputElement;
 
   static get observedAttributes() { return ['appearance']; }
   attributeChangedCallback() { this.applyAppearance(); }
@@ -98,6 +99,11 @@ export class FlatwhiteWasherCard extends HTMLElement {
   getGridOptions() { return { columns: 12, rows: 4, min_columns: 6, min_rows: 3 }; }
 
   private get key() { return 'flatwhite-washer:' + this.config.prefix; }
+
+  private get imageScale() {
+    const v = Number(this.prefs.size);
+    return Number.isFinite(v) && v > 0 ? Math.min(150, Math.max(50, v)) / 100 : 1;
+  }
 
   private applyAppearance() {
     const card = this.nodes.card;
@@ -141,6 +147,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     const glyph = el('span', 'product-fallback');
     glyph.append(icon('mdi:washing-machine'));
     bindPhoto(product, photoUrl('washing-machine.webp'), glyph);
+    this.nodes.product = product;
     stage.append(product, glyph);
 
     const footer = el('footer', 'consumables');
@@ -185,6 +192,18 @@ export class FlatwhiteWasherCard extends HTMLElement {
     add('model', 'Model', this.config.model || 'e.g. W1');
     add('d1', 'TwinDos 1 detergent', 'TwinDos 1', list);
     add('d2', 'TwinDos 2 detergent', 'TwinDos 2', list);
+    const sizeLabel = el('label');
+    sizeLabel.append(el('span', '', 'Image size'));
+    const sizeRange = el('input') as HTMLInputElement;
+    sizeRange.type = 'range';
+    sizeRange.min = '50';
+    sizeRange.max = '150';
+    sizeRange.step = '5';
+    sizeRange.setAttribute('aria-label', 'Image size');
+    sizeRange.addEventListener('input', () => this.setPref('size', sizeRange.value));
+    this.sizeInput = sizeRange;
+    sizeLabel.append(sizeRange);
+    sheet.append(sizeLabel);
     sheet.append(el('p', 'sheet-note', 'Saved on this browser. Leave a field empty to use the default.'));
 
     sheet.addEventListener('click', (e) => {
@@ -200,6 +219,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
 
   private openSettings() {
     for (const [key, input] of Object.entries(this.inputs)) input.value = this.prefs[key] ?? '';
+    if (this.sizeInput) this.sizeInput.value = String(Math.round(this.imageScale * 100));
     this.sheet?.showModal();
   }
 
@@ -249,6 +269,8 @@ export class FlatwhiteWasherCard extends HTMLElement {
     n.ring.classList.toggle('show-percent', running && !Number.isNaN(s.progress));
     n.percent.textContent = `${Math.round(pct)}%`;
     n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : label);
+    n.ring.hidden = !running;
+    n.product.style.zoom = String(this.imageScale);
 
     const chip = s.problem ? 'Check machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';
     n.chip.textContent = chip;

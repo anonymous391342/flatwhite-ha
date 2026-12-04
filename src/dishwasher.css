@@ -103,6 +103,8 @@ dialog {
   color: var(--fg); background: var(--panel); backdrop-filter: blur(24px);
 }
 dialog::backdrop { background: rgba(0, 0, 0, .35); }
+/* glass.css gives every direct child of the card position: relative, which would lay this modal out inside the card and make focus scroll the page. Keep it fixed to the viewport. */
+.dishwasher > dialog { position: fixed; inset: 0; margin: auto; }
 dialog label { display: grid; gap: 6px; margin-bottom: 12px; font-size: 12.5px; color: var(--muted); }
 dialog input {
   font: inherit; color: var(--fg); background: var(--well);
@@ -119,3 +121,8 @@ dialog input {
 .product-fallback { color: var(--muted); opacity: .5; }
 .product-fallback ha-icon { --mdc-icon-size: 88px; }
 .product[hidden], .product-fallback[hidden] { display: none; }
+
+/* Settings button: hidden until the card is hovered or focused. Touch screens have no hover, so it stays visible there. */
+.settings { opacity: 0; transition: opacity .25s ease; }
+:host(:hover) .settings, :host(:focus-within) .settings, .settings:focus-visible { opacity: 1; }
+@media (hover: none) { .settings { opacity: 1; } }

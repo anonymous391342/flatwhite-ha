@@ -123,6 +123,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private consumableNodes: { key: string; item: HTMLElement; dot: HTMLElement }[] = [];
   private inputs: Record<string, HTMLInputElement> = {};
   private sheet?: HTMLDialogElement;
+  private sizeInput?: HTMLInputElement;
   private busy = false;
   private confirmStop = 0;
   private confirmTimer?: ReturnType<typeof setTimeout>;
@@ -145,6 +146,11 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   getGridOptions() { return { columns: 12, rows: 4, min_columns: 6, min_rows: 3 }; }
 
   private get key() { return 'flatwhite-dishwasher:' + this.config.prefix; }
+
+  private get imageScale() {
+    const v = Number(this.prefs.size);
+    return Number.isFinite(v) && v > 0 ? Math.min(150, Math.max(50, v)) / 100 : 1;
+  }
   private eid(domain: string, suffix: string) { return `${domain}.${this.config.prefix}_${suffix}`; }
   private e(domain: string, suffix: string): Entity | undefined { return this.data?.states[this.eid(domain, suffix)]; }
 
@@ -193,6 +199,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const glyph = el('span', 'product-fallback');
     glyph.append(icon('mdi:dishwasher'));
     bindPhoto(product, photoUrl('dishwasher.webp'), glyph);
+    this.nodes.product = product;
     product.alt = '';
     stage.append(product, glyph);
 
@@ -259,6 +266,18 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     add('name', 'Name', this.config.name || 'Dishwasher');
     add('maker', 'Brand', this.config.maker || 'e.g. Miele');
     add('model', 'Model', this.config.model || 'e.g. G7310');
+    const sizeLabel = el('label');
+    sizeLabel.append(el('span', '', 'Image size'));
+    const sizeRange = el('input') as HTMLInputElement;
+    sizeRange.type = 'range';
+    sizeRange.min = '50';
+    sizeRange.max = '150';
+    sizeRange.step = '5';
+    sizeRange.setAttribute('aria-label', 'Image size');
+    sizeRange.addEventListener('input', () => this.setPref('size', sizeRange.value));
+    this.sizeInput = sizeRange;
+    sizeLabel.append(sizeRange);
+    sheet.append(sizeLabel);
     sheet.append(el('p', 'sheet-note', 'Saved on this browser. Leave a field empty to use the default.'));
     sheet.addEventListener('click', (e) => {
       const r = sheet.getBoundingClientRect();
@@ -273,6 +292,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
 
   private openSettings() {
     for (const [key, input] of Object.entries(this.inputs)) input.value = this.prefs[key] ?? '';
+    if (this.sizeInput) this.sizeInput.value = String(Math.round(this.imageScale * 100));
     this.sheet?.showModal();
   }
 
@@ -381,6 +401,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     n.ring.hidden = !running && s.op !== 'finished';
     n.percent.textContent = `${Math.round(pct)}%`;
     n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : STATE[s.op] ?? s.op);
+    n.product.style.zoom = String(this.imageScale);
 
     n.door.textContent = s.door === 'open' ? 'Door open' : s.door === 'locked' ? 'Locked' : s.door === 'closed' ? 'Door closed' : '';
     n.door.hidden = !n.door.textContent;
