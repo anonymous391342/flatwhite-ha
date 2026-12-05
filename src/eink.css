@@ -29,15 +29,18 @@ ha-icon { --mdc-icon-size: 18px; }
 }
 
 /* The canvas in a light, thin frame, at its real 3:4 shape. */
-.frame {
+.stage {
   grid-column: 1;
   grid-row: 1;
-  justify-self: center;
+  min-width: 0;
   min-height: 0;
-  height: 100%;
-  max-height: 260px;
-  max-width: 100%;
-  aspect-ratio: 3 / 4;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.frame {
+  height: 100cqh;
+  width: min(100cqw, 75cqh);
   position: relative;
   padding: 3px;
   border-radius: 20px;

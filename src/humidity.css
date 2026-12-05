@@ -18,4 +18,6 @@ footer { justify-content: flex-end; }
 .speeds { flex-wrap: nowrap; }
 /* The coffee card has two control rows (temperature and steam), this card has one. Reserve the same height and sit the speed row at the bottom, so the photo and reading line up with the coffee card. */
 .controls { min-height: 91px; align-content: end; }
+/* With one row the wide-card two-column grid from coffee.css would leave the speed row in the left column. Span the full width so the speed buttons sit at the right edge, like the water indicator. */
+@container (min-width: 500px) { .controls .control-row { grid-column: 1 / -1; } }
 

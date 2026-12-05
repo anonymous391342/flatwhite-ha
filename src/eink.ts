@@ -103,12 +103,15 @@ export class FlatwhiteEinkCard extends HTMLElement {
     this.nodes.card = card;
 
     // The canvas in a frame, shaped like the real 3:4 screen.
+    // The stage takes the space the grid gives it and sizes the frame inside it, so the frame never adds height to the card.
+    const stage = el('div', 'stage');
     const frame = el('div', 'frame');
     const shot = el('img', 'shot');
     shot.alt = '';
     const fallback = el('span', 'shot-fallback');
     fallback.append(icon('mdi:image-frame'));
     frame.append(shot, fallback);
+    stage.append(frame);
     this.nodes.shot = shot;
     this.nodes.fallback = fallback;
 
@@ -174,7 +177,7 @@ export class FlatwhiteEinkCard extends HTMLElement {
 
     // The sheet sits beside the card, not inside it (as on the coffee card), so the card's
     // backdrop-filter doesn't wrap it. The wrapper carries the theme class for the sheet.
-    card.append(frame, info, battery, this.nodes.error);
+    card.append(stage, info, battery, this.nodes.error);
     const sheetHost = el('div', 'sheet-host');
     this.nodes.sheetHost = sheetHost;
     sheetHost.append(sheet);

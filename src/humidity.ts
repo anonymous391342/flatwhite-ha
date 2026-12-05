@@ -1,5 +1,5 @@
 import { photo as photoUrl, bindPhoto } from './photos';
-import { el, button, connected, type Hass } from './types';
+import { el, button, connected, loadPrefs, savePrefs, type Hass } from './types';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import humidity from './humidity.css' with { type: 'text' };
@@ -76,6 +76,10 @@ export class FlatwhiteHumidityCard extends HTMLElement {
   private history: { t: number; v: number }[] = [];
   private historyAt = 0;
   private historyBusy = false;
+  private preferences: Record<string, string> = {};
+  private sheet?: HTMLDialogElement;
+  private sizeInput?: HTMLInputElement;
+  private offsetInput?: HTMLInputElement;
 
   setConfig(config: HumidityConfig) {
     if (!config.sensor?.startsWith('sensor.')) throw new Error('Set the room humidity sensor (sensor.…).');
@@ -83,6 +87,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
       throw new Error("List the room's humidifiers (humidifier.…).");
     const changed = this.config.sensor !== config.sensor || this.config.humidifiers.join() !== config.humidifiers.join();
     this.config = { ...config };
+    this.preferences = loadPrefs('flatwhite-humidity:' + config.sensor);
     if (changed) {
       this.history = [];
       this.historyAt = 0;
@@ -131,6 +136,20 @@ export class FlatwhiteHumidityCard extends HTMLElement {
   private get cardStyle() {
     return this.config.style || 'signature';
   }
+  private get imageScale() {
+    const v = Number(this.preferences.size);
+    return Number.isFinite(v) && v > 0 ? Math.min(180, Math.max(50, v)) / 100 : 1;
+  }
+  /** Vertical nudge of the photo in px; negative moves it up. */
+  private get offsetY() {
+    const v = Number(this.preferences.offsetY);
+    return Number.isFinite(v) ? Math.min(100, Math.max(-100, v)) : 0;
+  }
+  private openSettings() {
+    if (this.sizeInput) this.sizeInput.value = String(Math.round(this.imageScale * 100));
+    if (this.offsetInput) this.offsetInput.value = String(this.offsetY);
+    this.sheet?.showModal();
+  }
   /** Target humidity in %, or NaN when it cannot be worked out. */
   private get target(): number {
     if (this.config.target) return num(this.entity(this.config.target)?.state);
@@ -169,7 +188,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     heading.append(this.nodes.title, el('span', 'maker', 'Philips'));
     header.append(heading);
     this.nodes.power = button('Turn humidifiers on', 'mdi:power', () => void this.power(), 'icon-button power');
-    header.append(this.nodes.power);
+    header.append(button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'), this.nodes.power);
     card.append(header);
 
     // Body: reading on the left, photo on the right
@@ -221,6 +240,54 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     this.nodes.error = el('p', 'error');
     this.nodes.error.setAttribute('role', 'alert');
     card.append(this.nodes.error);
+
+    const sheet = el('dialog');
+    this.sheet = sheet;
+    sheet.setAttribute('aria-label', 'Card appearance');
+    const sheetHeader = el('div', 'sheet-header');
+    sheetHeader.append(el('h3', '', 'Card appearance'), button('Close appearance settings', 'mdi:close', () => sheet.close()));
+    sheet.append(sheetHeader);
+    const sizeLabel = el('label');
+    sizeLabel.append(el('span', '', 'Image size'));
+    const sizeRange = el('input') as HTMLInputElement;
+    sizeRange.type = 'range';
+    sizeRange.min = '50';
+    sizeRange.max = '180';
+    sizeRange.step = '5';
+    sizeRange.setAttribute('aria-label', 'Image size');
+    sizeRange.addEventListener('input', () => {
+      this.preferences.size = sizeRange.value;
+      savePrefs('flatwhite-humidity:' + this.config.sensor, this.preferences);
+      this.update();
+    });
+    this.sizeInput = sizeRange;
+    sizeLabel.append(sizeRange);
+    sheet.append(sizeLabel);
+    const offsetLabel = el('label');
+    offsetLabel.append(el('span', '', 'Vertical position'));
+    const offsetRange = el('input') as HTMLInputElement;
+    offsetRange.type = 'range';
+    offsetRange.min = '-100';
+    offsetRange.max = '100';
+    offsetRange.step = '5';
+    offsetRange.setAttribute('aria-label', 'Vertical position');
+    offsetRange.addEventListener('input', () => {
+      this.preferences.offsetY = offsetRange.value;
+      savePrefs('flatwhite-humidity:' + this.config.sensor, this.preferences);
+      this.update();
+    });
+    this.offsetInput = offsetRange;
+    offsetLabel.append(offsetRange);
+    sheet.append(offsetLabel);
+    sheet.append(el('p', 'sheet-note', 'Appearance saves on this browser.'));
+    sheet.addEventListener('click', (e) => {
+      if (e.target === sheet) {
+        const r = sheet.getBoundingClientRect();
+        const m = e as MouseEvent;
+        if (m.clientX < r.left || m.clientX > r.right || m.clientY < r.top || m.clientY > r.bottom) sheet.close();
+      }
+    });
+    this.root.append(sheet);
   }
 
   private update() {
@@ -244,6 +311,8 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     const photo = this.nodes.photo as HTMLImageElement;
     bindPhoto(photo, photoUrl(this.config.photo || 'humidifier.webp'));
     photo.alt = `Humidifier in ${this.config.name || 'this room'}`;
+    photo.style.transformOrigin = 'center';
+    photo.style.transform = `translateY(${this.offsetY}px) scale(${this.imageScale})`;
 
     // Countdown: only while running, only when more than 2 points short of the target.
     const gap = target - current;
