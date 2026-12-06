@@ -1,13 +1,13 @@
 // Applies the user's `customise` settings (from the in-card Customise mode) to the resolved config. Pure.
-export type CardKey = 'weather' | 'rooms' | 'media' | 'coffee' | 'tv' | 'lights' | 'dishwasher' | 'tesla' | 'vacuum' | 'printer' | 'network' | 'energy' | 'camera';
+export type CardKey = 'weather' | 'rooms' | 'media' | 'coffee' | 'tv' | 'lights' | 'dishwasher' | 'tesla' | 'vacuum' | 'printer' | 'network' | 'energy' | 'camera' | 'eink' | 'humidity' | 'climate' | 'washer';
 /**
  * The overview's default order: exactly what home.css's `.bento > … { order }` rules give (network shares 6 with
  * the lights, the printer 9 with the vacuum and the camera 10 with electricity; ties go by the order home.ts appends them). With no saved order the
  * CSS lays the overview out; this list only numbers the cards once an order is saved or while customising.
  */
-export const CARD_KEYS: CardKey[] = ['weather', 'rooms', 'media', 'coffee', 'tv', 'lights', 'network', 'dishwasher', 'tesla', 'vacuum', 'printer', 'camera', 'energy'];
+export const CARD_KEYS: CardKey[] = ['weather', 'rooms', 'media', 'eink', 'coffee', 'humidity', 'climate', 'tv', 'lights', 'network', 'dishwasher', 'washer', 'tesla', 'vacuum', 'printer', 'camera', 'energy'];
 /** The cards `placement:` can put on a room page. */
-export type ApplianceKey = Exclude<CardKey, 'weather' | 'rooms' | 'media' | 'lights'>;
+export type ApplianceKey = Exclude<CardKey, 'weather' | 'rooms' | 'media' | 'lights' | 'eink' | 'humidity' | 'climate' | 'washer'>;
 export const APPLIANCE_KEYS: ApplianceKey[] = ['coffee', 'tv', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'energy', 'camera'];
 
 export type CustomiseConfig = {
