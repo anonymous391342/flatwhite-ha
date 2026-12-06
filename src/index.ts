@@ -18,6 +18,7 @@ import {FlatwhiteClimateAiringCard} from './climate-airing';
 import {FlatwhiteClimateAdvisorCard} from './climate-advisor';
 import {FlatwhiteClimateNightCard} from './climate-night';
 import {FlatwhiteClimateHeatCard} from './climate-heat';
+import {FlatwhiteCameraCard} from './camera';
 if(!customElements.get('flatwhite-coffee-card'))customElements.define('flatwhite-coffee-card',FlatwhiteCoffeeCard);
 // The home card creates the Tesla card with `new`, so the element must be defined before any home card builds.
 if(!customElements.get('flatwhite-tesla-card'))customElements.define('flatwhite-tesla-card',FlatwhiteTeslaCard);
@@ -30,6 +31,7 @@ if(!customElements.get('flatwhite-printer-card'))customElements.define('flatwhit
 if(!customElements.get('flatwhite-network-card'))customElements.define('flatwhite-network-card',FlatwhiteNetworkCard);
 if(!customElements.get('flatwhite-energy-card'))customElements.define('flatwhite-energy-card',FlatwhiteEnergyCard);
 if(!customElements.get('flatwhite-eink-card'))customElements.define('flatwhite-eink-card',FlatwhiteEinkCard);
+if(!customElements.get('flatwhite-camera-card'))customElements.define('flatwhite-camera-card',FlatwhiteCameraCard);
 if(!customElements.get('flatwhite-weather-card'))customElements.define('flatwhite-weather-card',FlatwhiteWeatherCard);
 if(!customElements.get('flatwhite-humidity-card'))customElements.define('flatwhite-humidity-card',FlatwhiteHumidityCard);
 if(!customElements.get('flatwhite-climate-card'))customElements.define('flatwhite-climate-card',FlatwhiteClimateCard);
@@ -51,6 +53,7 @@ if(!registry.some((c:any)=>c.type==='flatwhite-printer-card'))registry.push({typ
 if(!registry.some((c:any)=>c.type==='flatwhite-network-card'))registry.push({type:'flatwhite-network-card',name:'Network',description:'Internet status, speed test and Tailscale devices.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-energy-card'))registry.push({type:'flatwhite-energy-card',name:'Electricity',description:'Your meter\'s latest day, hour by hour by rate, the week and the month.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-eink-card'))registry.push({type:'flatwhite-eink-card',name:'E-Ink canvas',description:'The photo on your BLOOMIN8 canvas, battery, next photo and sleep settings.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-camera-card'))registry.push({type:'flatwhite-camera-card',name:'Camera',description:'A calm live view; for Tapo cameras also privacy, pan / tilt, saved positions and what to detect.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-weather-card'))registry.push({type:'flatwhite-weather-card',name:'Weather',description:'Now, the next hours and the week as temperature-range bars.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-humidity-card'))registry.push({type:'flatwhite-humidity-card',name:'Humidity',description:'Room humidity, target from outdoor temperature, speed and water for the humidifiers in one room.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-climate-card'))registry.push({type:'flatwhite-climate-card',name:'Climate',description:'Temperature, humidity and CO2 for each room from Meter Pro sensors.',preview:false});

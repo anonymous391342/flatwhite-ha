@@ -1,4 +1,4 @@
-import { el, icon, button, connected, emitError, loadPrefs, savePrefs, type Hass, type Entity } from './types';
+import { el, icon, button, connected, emitError, loadPrefs, savePrefs, setChildren, setText, type Hass, type Entity } from './types';
 import css from './dishwasher.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
@@ -198,7 +198,10 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.maker = el('p', 'maker');
     this.nodes.status = el('p', 'status');
     this.nodes.detail = el('p', 'detail');
-    titles.append(this.nodes.name, this.nodes.maker, this.nodes.status, this.nodes.detail);
+    this.nodes.salt = el('p', 'supply-warning');
+    this.nodes.rinseAid = el('p', 'supply-warning rinse');
+    this.nodes.salt.hidden = this.nodes.rinseAid.hidden = true;
+    titles.append(this.nodes.name, this.nodes.maker, this.nodes.status, this.nodes.detail, this.nodes.salt, this.nodes.rinseAid);
     this.nodes.door = el('span', 'chip');
     this.nodes.settings = button('Machine settings', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings');
     head.append(ring, titles, this.nodes.settings, this.nodes.door);
@@ -351,7 +354,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
 
   private setError(message: string) {
     if (!this.nodes.error) return;
-    this.nodes.error.textContent = message;
+    setText(this.nodes.error, message);
     this.nodes.error.hidden = !message;
   }
 
@@ -379,15 +382,15 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const running = RUNNING.has(s.op);
     const current = running && s.active && s.active !== 'unknown' ? s.active : s.selected;
 
-    n.name.textContent = this.prefs.name || this.config.name || 'Dishwasher';
+    setText(n.name, this.prefs.name || this.config.name || 'Dishwasher');
     const maker = [this.prefs.maker || this.config.maker, this.prefs.model || this.config.model].filter(Boolean).join(' ');
-    n.maker.textContent = maker;
+    setText(n.maker, maker);
     n.maker.hidden = !maker;
     n.card.dataset.state = s.op;
-    n.status.textContent = [
+    setText(n.status, [
       STATE[s.op] ?? (s.op === 'unavailable' ? 'Unavailable' : s.op),
       running && s.active ? programName(s.active) : '',
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join(' · '));
 
     const minutes = s.finish
       ? Math.max(0, Math.round((s.finish.getTime() - Date.now()) / 60000))
@@ -402,18 +405,31 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     else if (s.controls && !running && !s.remote && s.op !== 'unavailable') {
       detail = 'Turn on Remote Start on the dishwasher to start it from here';
     }
-    n.detail.textContent = detail;
+    setText(n.detail, detail);
     n.detail.hidden = !detail;
+
+    // Home Connect reports refill warnings as enum event sensors (present / confirmed / off).
+    for (const [node, suffixes, label] of [
+      [n.salt, ['salt_nearly_empty', 'salt_lack', 'program_blocked_salt_lack'], 'Salt'],
+      [n.rinseAid, ['rinse_aid_nearly_empty', 'rinse_aid_lack'], 'Rinse aid'],
+    ] as const) {
+      // Only an active warning is shown. Home Connect marks every entity unavailable whenever the
+      // dishwasher drops off Wi-Fi, which many do when switched off, so "unavailable" isn't news.
+      const active = suffixes.some(suffix => ['present', 'confirmed'].includes(this.e('sensor', suffix)?.state ?? ''));
+      const message = active ? `${label} needs refilling` : '';
+      setText(node, message);
+      node.hidden = !message;
+    }
 
     const pct = Number.isNaN(s.progress) ? 0 : s.progress;
     n.ring.style.setProperty('--p', String(pct));
     n.ring.classList.toggle('show-percent', running && !Number.isNaN(s.progress));
     n.ring.hidden = !running && s.op !== 'finished';
-    n.percent.textContent = `${Math.round(pct)}%`;
+    setText(n.percent, `${Math.round(pct)}%`);
     n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : STATE[s.op] ?? s.op);
     n.product.style.zoom = String(this.imageScale);
 
-    n.door.textContent = s.door === 'open' ? 'Door open' : s.door === 'locked' ? 'Locked' : s.door === 'closed' ? 'Door closed' : '';
+    setText(n.door, s.door === 'open' ? 'Door open' : s.door === 'locked' ? 'Locked' : s.door === 'closed' ? 'Door closed' : '');
     n.door.hidden = !n.door.textContent;
 
     // Miele: consumables footer. Home Connect: program chips and controls.
@@ -454,12 +470,14 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
       }
 
       const startBtn = n.start as HTMLButtonElement;
-      startBtn.replaceChildren(icon(running ? 'mdi:progress-clock' : 'mdi:play'), el('span', '', running ? (s.op === 'pause' ? 'Paused' : 'Running') : 'Start'));
+      const startLabel = running ? (s.op === 'pause' ? 'Paused' : 'Running') : 'Start';
+      setChildren(startBtn, startLabel, () => [icon(running ? 'mdi:progress-clock' : 'mdi:play'), el('span', '', startLabel)]);
       startBtn.disabled = running || this.busy || !live || !s.remote || s.door === 'open' || s.op === 'unavailable';
 
       const confirming = Date.now() - this.confirmStop < CONFIRM_MS;
       const stopBtn = n.stop as HTMLButtonElement;
-      stopBtn.replaceChildren(icon('mdi:stop'), el('span', '', confirming ? 'Tap to stop' : 'Stop'));
+      const stopLabel = confirming ? 'Tap to stop' : 'Stop';
+      setChildren(stopBtn, stopLabel, () => [icon('mdi:stop'), el('span', '', stopLabel)]);
       stopBtn.classList.toggle('confirm', confirming);
       stopBtn.disabled = !running || this.busy || !live;
     }

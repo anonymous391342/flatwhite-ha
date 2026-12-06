@@ -10,30 +10,46 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/flatwhiteflow/flatwhite-ha?style=for-the-badge&color=b9814a&label=release" alt="Latest release"></a>
-  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-custom-41BDF5?style=for-the-badge" alt="HACS custom repository"></a>
-  <img src="https://img.shields.io/badge/Home%20Assistant-dashboard-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant dashboard">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/flatwhiteflow/flatwhite-ha?style=for-the-badge&color=6b5b4e" alt="MIT license"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/flatwhiteflow/flatwhite-ha?style=flat&label=release&labelColor=3a2f27&color=b9814a" alt="Latest release"></a>
+  <a href="https://www.npmjs.com/package/flatwhite-ha"><img src="https://img.shields.io/npm/v/flatwhite-ha?style=flat&label=npm&labelColor=3a2f27&color=b9814a" alt="flatwhite-ha on npm"></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=flatwhiteflow&repository=flatwhite-ha&category=plugin"><img src="https://img.shields.io/badge/HACS-custom-8a7564?style=flat&labelColor=3a2f27" alt="HACS custom repository"></a>
+  <a href="https://www.home-assistant.io"><img src="https://img.shields.io/badge/Home%20Assistant-dashboard-8a7564?style=flat&logo=homeassistant&logoColor=white&labelColor=3a2f27" alt="Home Assistant dashboard"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/flatwhiteflow/flatwhite-ha?style=flat&labelColor=3a2f27&color=8a7564" alt="MIT license"></a>
+  <a href="https://buymeacoffee.com/flatwhiteflow"><img src="https://img.shields.io/badge/buy%20me%20a-flat%20white-e8c48a?style=flat&logo=buymeacoffee&logoColor=white&labelColor=3a2f27" alt="Buy me a flat white"></a>
 </p>
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/dark.webp" alt="Flatwhite in dark mode: warm espresso brown"><br /><sub>Dark mode is warm espresso, not black</sub></td>
-    <td width="50%" align="center"><img src="docs/room.webp" alt="The Living room page in light mode: listening, TV and its lights"><br /><sub>Every room gets its own page</sub></td>
+    <td width="50%" align="center" valign="top"><b>Dark mode</b><br /><sub>Warm espresso, not black</sub><br /><br /><img src="docs/cards/tile-overview-dark.webp" alt="The overview in dark mode: greeting, live capsules and the weather"></td>
+    <td width="50%" align="center" valign="top"><b>Customise</b><br /><sub>Drag, hide and rename by touching it</sub><br /><br /><img src="docs/cards/tile-customise.webp" alt="Customise mode: the edit bar, a card's controls and the room pills"></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/appliances-row.webp" alt="Dishwasher, Tesla, robot vacuum and 3D printer cards"><br /><sub>Dishwasher, car, robot vacuum and 3D printer</sub></td>
+    <td width="50%" align="center" valign="top"><b>Electricity</b><br /><sub>A week by rate, with your peak day</sub><br /><br /><img src="docs/cards/tile-electricity.webp" alt="The Electricity card: a week of usage stacked by night, day and peak rate"></td>
+    <td width="50%" align="center" valign="top"><b>Robot vacuum</b><br /><sub>Tap rooms on the map to clean just those</sub><br /><br /><img src="docs/cards/tile-vacuum.webp" alt="The robot vacuum card with its live map"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><b>Car</b><br /><sub>Battery, range, climate, sentry and frunk</sub><br /><br /><img src="docs/cards/tile-tesla.webp" alt="The car card: battery arc, range and controls"></td>
+    <td width="50%" align="center" valign="top"><b>Dishwasher</b><br /><sub>Programs, options and finish time</sub><br /><br /><img src="docs/cards/tile-dishwasher.webp" alt="The dishwasher card: programs and options"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><b>3D printer</b><br /><sub>Camera, progress and AMS colours</sub><br /><br /><img src="docs/cards/tile-printer.webp" alt="The 3D printer card: print, temperatures and AMS filaments"></td>
+    <td width="50%" align="center" valign="top"><b>Weather</b><br /><sub>Now, the next hours and the week</sub><br /><br /><img src="docs/cards/tile-weather.webp" alt="The weather card: now, the next hours and the week"></td>
   </tr>
 </table>
 
-<details>
-<summary>The whole overview</summary>
+<sub>Screenshots from a real home. Product photos aren't included in this repo; add your own (see [Your own photos](#your-own-photos)).</sub>
 
-![The full Flatwhite overview](docs/overview-full.webp)
+## Why Flatwhite
 
-</details>
+Most Home Assistant dashboards are either the default grid of entities or a project: hours of YAML, a dozen custom cards and card-mod tweaks, rebuilt every time you add a device. And the result often looks like a control panel for a server room, which is not what the rest of the household wants on the kitchen wall.
 
-<sub>Screenshots use demo data. Product photos aren't included in this repo; add your own (see [Your own photos](#your-own-photos)).</sub>
+Flatwhite is the opposite trade:
+
+- **One line, and it's done.** Add `type: custom:flatwhite-home-card` and it builds itself from your areas, lights, speakers and integrations. A new lamp or a new room shows up on its own.
+- **Calm enough to live with.** Frosted glass, one soft light, real photos of your own devices, a warm dark mode. It shows what's happening right now and stays quiet otherwise, so it reads at a glance on a wall tablet, a phone or a desktop.
+- **Cards that replace whole setups.** Tap rooms on the robot vacuum's map to clean just those, watch the 3D printer's camera, see the dishwasher's finish time, the car's range, the espresso machine's boilers, and a week of electricity by night, day and peak rate, each in one card that already knows your integration.
+- **Arrange it by touching it.** Drag rooms and cards into your own order, hide what you don't use, choose which room each appliance lives in, without opening YAML ([Customise without YAML](#customise-without-yaml)).
+- **Free, and installs through HACS.**
 
 ## What's in it
 
@@ -47,9 +63,10 @@
 - **Coffee**: La Marzocco Linea Micra / Mini / Mini R: power, temperature, steam and boilers.
 
 **Appliances**
-- **Dishwasher** (Home Connect): progress ring, finish time, programs and options.
-- **Tesla** (Tesla Fleet): battery arc, range, lock, climate, sentry, frunk. While the car sleeps it shows the last known values instead of "unknown".
+- **Dishwasher** (Home Connect): progress ring, finish time, programs, options and salt / rinse aid refill warnings when the corresponding Home Connect event sensors are available.
+- **Car**: Tesla (Tesla Fleet): battery arc, range, lock, climate, sentry, frunk; while the car sleeps it shows the last known values instead of "unknown". Peugeot, Citroën, Opel, DS, Fiat (Stellantis Vehicles): battery, range, charging, lock / unlock, climate, start / stop charging and the 80 % limit, with the photo of your car.
 - **Robot vacuum** (Dreame / Mova): live map where you **tap rooms to clean just those**, plus suction, water and route.
+- **Camera**: a calm live view of any camera, streaming only while it's on screen. Tapo cameras (Tapo: Cameras Control) also get privacy mode, a round pad for pan / tilt, saved positions and People / Pets / Both / Off detection; a person or motion shows under "Happening now".
 - **3D printer** (Bambu Lab): live camera while printing, progress and layers, temperatures and AMS filament colours.
 
 **Electricity**
@@ -94,6 +111,21 @@ That's it: Flatwhite builds itself from your Home Assistant (see [What it finds 
 2. Add it as a dashboard resource (**Settings → Dashboards → ⋮ → Resources**): URL `/local/flatwhite-home/flatwhite-home.js`, type **JavaScript module**. After replacing the file later, add `?v=2` (then `?v=3`…) to that URL so phones and tablets fetch the new one.
 3. Create the dashboard as in step 3 above.
 
+### From the CDN (no download)
+
+Each release is also published to npm as [`flatwhite-ha`](https://www.npmjs.com/package/flatwhite-ha), so you can load it straight from jsDelivr:
+
+1. Add a dashboard resource (**Settings → Dashboards → ⋮ → Resources**) with type **JavaScript module** and this URL:
+
+   ```
+   https://cdn.jsdelivr.net/npm/flatwhite-ha@1/dist/flatwhite-home.js
+   ```
+
+   `@1` follows the latest 1.x release; pin an exact version such as `@1.4.1` if you prefer to update by hand.
+2. Create the dashboard as in step 3 above.
+
+This needs the device showing the dashboard to reach the internet; use HACS or the by-hand install for a fully local setup.
+
 ## Your own photos
 
 Flatwhite ships **without product photos or logos**. They belong to their brands, so use your own. Put image files in
@@ -128,10 +160,11 @@ With no options at all, Flatwhite reads your Home Assistant setup:
 | Listening and TV | Media players that have an area. One that reports itself as a TV gets the TV card. |
 | Weather | Your forecast (`weather.forecast_home`, or the first weather entity). |
 | Coffee | The La Marzocco integration's main switch. |
-| Car | Tesla Fleet, Teslemetry or Tessie (any `sensor.…_battery_range`). |
+| Car | Tesla Fleet, Teslemetry or Tessie (any `sensor.…_battery_range`), or Stellantis Vehicles (matched by translation key, so any language). |
 | Robot vacuum | Your vacuum. |
 | 3D printer | Bambu Lab (`sensor.…_print_status`). |
 | Dishwasher | Home Connect, when the appliance is a dishwasher. |
+| Camera | Tapo: Cameras Control first (its floodlight and speaker stay out of Lights and Listening), otherwise any `camera.*`. |
 | Network | Ping and Speedtest.net, plus TechnitiumDNS and Tailscale devices when you have them. |
 | Electricity | The grid consumption (and its cost) you chose in **Settings → Energy**. |
 
@@ -144,6 +177,19 @@ Each appliance also appears on the room page of the area its device is in. So th
 3. **Settings → Energy → Electricity grid → Add consumption** and pick **ESB Smart Meter (your MPRN) Usage**.
 
 Flatwhite then finds it on its own. ESB data arrives a day or two late, so the card shows the latest day the meter has reported; until the first import it says "No readings yet".
+
+## Customise without YAML
+
+If you're a Home Assistant admin, the pencil in the left rail opens **Customise**. The page stops reacting to device taps, and you can:
+
+- **Rooms:** drag the room pills to reorder them, hide a room with its eye, or tap a room to rename it or change its icon.
+- **Overview cards:** drag a card to move it (or use its Move earlier / Move later buttons), or hide it from the overview with its eye. A hidden card still shows on its room page.
+- **Appliances:** pick which room page shows the coffee machine, TV, dishwasher, car, vacuum, printer, network or energy card, or choose **Overview only**.
+- **Lights and speakers:** leave one out with the eye on its tile or in the speaker picker.
+
+Hidden things stay on the page while you customise, faded, so you can bring them back. Press **Done** to save or **Cancel** to drop your changes.
+
+Done saves to the dashboard itself, so it looks the same on every device and everyone sees it. Your changes go under the card's `customise:` and `placement:` keys, which you can see and edit in the card's YAML. Nothing else in the card changes. If the dashboard is kept in a YAML file, or has more than one Flatwhite card, Flatwhite can't save it for you. In that case Done shows the YAML to paste into the card, with a Copy button.
 
 ## Configuration
 
@@ -165,11 +211,14 @@ rooms:                          # ids are your area ids, so lights it finds land
 lights:
   - { entity: light.sofa_lamp, name: Sofa lamp, room: living_room, icon: mdi:floor-lamp-outline }
   - { entity: light.wardrobe, name: Wardrobe, room: hallway, door: binary_sensor.wardrobe_door }   # optional door sensor on the tile
+lights_grouping: room           # overview Lights card: a heading and an all on / off button per room
 media:
   - { entity: media_player.sonos_one, name: Sonos One, room: living_room }
   - { entity: media_player.tv, name: TV, room: living_room }
+# car: { device: YOUR_HOME_ASSISTANT_DEVICE_ID }  # choose the initial car when you have several
 tesla: { prefix: my_model_3, name: Model 3 }     # entity prefix, e.g. sensor.my_model_3_battery_level
 vacuum: vacuum.my_robot
+camera: { entity: camera.garden_hd_stream, prefix: garden }   # prefix: Tapo controls (switch.garden_privacy …); leave out for live view only
 printer: { prefix: p1s_01p00a000000000 }   # Bambu Lab entity prefix, e.g. sensor.p1s_…_print_status
 network:
   ping: binary_sensor.1_1_1_1   # Ping integration (enable its round-trip and packet-loss sensors)
@@ -195,10 +244,66 @@ placement:                     # which room page shows each appliance (all appea
   printer: studio
   network: hallway
   energy: hallway              # optional; electricity shows on the overview either way
+  camera: garden
+  # printer: none              # none = overview only, no room page
+customise:                     # what Customise writes; you can also write it by hand
+  rooms:
+    order: [living_room, kitchen]   # area ids; rooms not listed follow
+    hidden: [storage]               # hidden from the room bar and the Rooms card
+    names: { hallway: Hall }
+    icons: { hallway: mdi:door }
+  overview:
+    order: [energy, weather, rooms, lights]   # card keys; cards not listed follow in their usual order
+    hidden: [tesla]                           # hidden from the overview, still on its room page
+  hidden_entities: [light.christmas_tree, media_player.kitchen_speaker]   # lights and speakers left out
 daily: https://example.com     # optional: a site serving latest.webp + history.json for the TV screen
 tv_screen: { left: 0.8, top: 1.7, width: 98.3, height: 90.2 }   # % of tv.webp
 photos: /local/flatwhite-home/photos
 ```
+
+
+### Choosing a car
+
+When discovery finds several cars, the Car card shows a tab for each. Tap a car name or swipe horizontally across the photo or stats to switch. Each car keeps its own readings, picture, controls and pending commands. Keyboard users can move between tabs with the arrow keys, Home and End. Swiping across action buttons does not switch cars.
+
+To choose which car appears first:
+
+```yaml
+type: custom:flatwhite-home-card
+car:
+  device: YOUR_HOME_ASSISTANT_DEVICE_ID
+```
+
+In Home Assistant, open **Settings → Devices & services → Devices**, open the car, and copy the device ID from the end of its URL (`/config/devices/device/<device_id>`). Use the Home Assistant device ID, not the VIN, entity ID or device name.
+
+This works with Stellantis Vehicles and the supported Tesla integrations. The currently selected car supplies the readings, picture, controls and “Happening now” capsule. The initial car determines the card’s discovered room placement; switching cars keeps the card in that room. `exclude` still applies. If the device is missing or has no supported battery/range entity, the car card is omitted rather than choosing a different car. An explicit `car.device` takes priority over `tesla` and the older `car_battery` / `car_charging` options, and works even with `discover: false`.
+
+Leave out `car` to open the first discovered car, with the other cars available in the tabs. A single discovered car has no switcher. An explicit `tesla: { prefix: … }` configuration continues to show one car. Each dashboard can choose its own initial car. If an integration uses a VIN as the default device name, the model is shown instead; a name you set in Home Assistant is always respected.
+
+
+### Solar, battery and EV energy
+
+When Home Assistant’s **Settings → Energy** includes solar, battery, export or individual devices, Electricity adds a live source diagram and totals for the selected Day, Week or Month. The existing chart is labelled **Grid import**; home consumption also includes solar and battery discharge, minus export and battery charging. Device consumption is already part of home consumption.
+
+Where Energy settings do not include live power sensors, add only the sensors you need:
+
+```yaml
+energy:
+  power: sensor.grid_power          # W or kW, positive import / negative export
+  flow:
+    solar: sensor.solar_power       # W or kW, positive generation
+    battery: sensor.battery_power   # W or kW, positive discharge / negative charge
+    battery_level: sensor.battery_soc  # percent
+    charger: sensor.wallbox_power   # W or kW
+```
+
+You can omit `statistic` here: discovery fills it and all source statistics from Energy settings. Existing explicit meter and tariff-band configuration still works. A configured grid-import statistic is required. With `discover: false`, specify the meter's `statistic` explicitly; optional live sensors still work, while automatic source totals require discovery.
+
+Missing live readings show **Unavailable**. Home power uses an available home-power sensor from Energy settings, or estimates the balance when grid, solar and battery powers are available. Battery SOC can still be displayed when battery power is unavailable. For several batteries, use `battery_level` to select a meaningful combined SOC sensor; an unweighted average is not shown. Reload the page after changing Energy settings.
+
+History follows the grid meter’s latest reported day, so delayed meters remain supported. Home consumption and estimated self-sufficiency are shown only when the configured sources have matching hourly readings. Individual source totals can still be displayed while waiting for matching readings. Self-sufficiency estimates independence from direct grid import during the selected period, not the renewable origin of energy stored in a battery. Flow motion pauses offscreen and respects reduced-motion settings.
+
+Schema and sign conventions were checked against [Home Assistant’s Energy types](https://github.com/home-assistant/frontend/blob/dev/src/data/energy.ts) and [power distribution](https://github.com/home-assistant/frontend/blob/dev/src/panels/lovelace/cards/energy/hui-power-sankey-card.ts).
 
 ## Development
 

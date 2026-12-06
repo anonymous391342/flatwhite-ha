@@ -4,3 +4,4 @@ photos/
 .DS_Store
 *.local
 .deploy.env
+artifacts/
