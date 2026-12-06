@@ -311,13 +311,20 @@ export class FlatwhiteEinkCard extends HTMLElement {
       select.disabled = !live || this.busy || !entity || !options.length;
     }
 
+    // A new ha-icon has to resolve its icon again, so the two buttons are only rebuilt when they change.
     const clearing = this.armed === 'clear';
-    (n.clear as HTMLButtonElement).replaceChildren(icon(clearing ? 'mdi:check' : 'mdi:broom'), el('span', '', clearing ? 'Tap again to clear' : 'Clear screen'));
+    if (n.clear.dataset.armed !== String(clearing)) {
+      n.clear.dataset.armed = String(clearing);
+      n.clear.replaceChildren(icon(clearing ? 'mdi:check' : 'mdi:broom'), el('span', '', clearing ? 'Tap again to clear' : 'Clear screen'));
+    }
     n.clear.classList.toggle('confirm', clearing);
     (n.clear as HTMLButtonElement).disabled = !available || this.busy;
 
     const restarting = this.armed === 'restart';
-    (n.restart as HTMLButtonElement).replaceChildren(icon(restarting ? 'mdi:check' : 'mdi:restart'), el('span', '', restarting ? 'Tap again to restart' : 'Restart canvas'));
+    if (n.restart.dataset.armed !== String(restarting)) {
+      n.restart.dataset.armed = String(restarting);
+      n.restart.replaceChildren(icon(restarting ? 'mdi:check' : 'mdi:restart'), el('span', '', restarting ? 'Tap again to restart' : 'Restart canvas'));
+    }
     n.restart.classList.toggle('confirm', restarting);
     (n.restart as HTMLButtonElement).disabled = !live || this.busy;
   }

@@ -70,8 +70,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 }
 .rail > *, .dock > *, .media-card > *, .rooms-card > *, .light-tile > *, .glance > *, .empty-room > *, .weather-compact > * { position: relative; z-index: 1; }
 
-/* Depth: panels are slabs that lean toward the pointer and sink when pressed. */
-.tiltable { transform: translateZ(0) scale(var(--press, 1)); }
+/* Depth: panels are slabs that lean toward the pointer and sink when pressed.
+ * No translateZ(0): it gave every blurred panel its own GPU layer, which is heavy on a wall tablet. */
+.tiltable { transform: scale(var(--press, 1)); }
 .tiltable.pressed { --press: .978; }
 .dock, .rail { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 0 22px var(--thick), calc(var(--sx, 0) * 4px) calc(var(--sy, 1) * 4px + 3px) 8px -2px var(--contact), calc(var(--sx, 0) * 30px) calc(var(--sy, 1) * 30px + 26px) 60px -16px var(--drop); }
 
@@ -120,24 +121,24 @@ flatwhite-humidity-card { min-height: 420px; }
 /* Overview composition: weather wide beside the rooms; listening, coffee and TV; lights; dishwasher, car, vacuum. */
 .bento > flatwhite-weather-card { order: 1; grid-column: span 8; }
 .bento > .rooms-card { order: 2; }
-.bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 5; }
+.bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 6; }
 .bento > flatwhite-eink-card, .bento > flatwhite-humidity-card { order: 4; } /* same number as coffee: they follow it in code order */
-/* Climate: between listening and coffee on the overview, so three cards share each row. */
-.bento > flatwhite-climate-card, .bento > flatwhite-climate-scale-card, .bento > flatwhite-climate-rings-card, .bento > flatwhite-climate-airing-card, .bento > flatwhite-climate-advisor-card, .bento > flatwhite-climate-night-card, .bento > flatwhite-climate-heat-card { order: 3; }
-.bento > .lights-section { order: 6; }
-.bento > flatwhite-dishwasher-card { order: 7; } .bento > flatwhite-tesla-card { order: 8; } .bento > flatwhite-vacuum-card { order: 9; }
-.bento > flatwhite-energy-card { order: 10; grid-column: 1 / -1; }
-.bento > .glances { order: 11; }
+/* Climate: after the humidifiers on the overview. */
+.bento > flatwhite-climate-card, .bento > flatwhite-climate-scale-card, .bento > flatwhite-climate-rings-card, .bento > flatwhite-climate-airing-card, .bento > flatwhite-climate-advisor-card, .bento > flatwhite-climate-night-card, .bento > flatwhite-climate-heat-card { order: 5; }
+.bento > .lights-section { order: 7; }
+.bento > flatwhite-dishwasher-card { order: 8; } .bento > flatwhite-tesla-card { order: 9; } .bento > flatwhite-vacuum-card { order: 10; }
+.bento > flatwhite-energy-card { order: 11; grid-column: 1 / -1; }
+.bento > .glances { order: 12; }
 /* The printer is a fourth appliance. With four, the appliance row is four across on a wide screen and
  * two-by-two otherwise (dishwasher + car, vacuum + printer), so no card is ever left alone on a row. */
-.bento > flatwhite-printer-card { order: 9; }
-.bento > flatwhite-washer-card { order: 7; }
+.bento > flatwhite-printer-card { order: 10; }
+.bento > flatwhite-washer-card { order: 8; }
 .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 6; }
 @container (min-width: 1360px) { .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 3; } }
 .bento.room-page > flatwhite-printer-card { grid-column: span 6; }
 /* Network: beside the lights on the overview, spanning from the Lights heading to the bottom of the tiles
  * (the tiles stretch to meet it); a full-width strip when the overview drops to two columns. */
-.bento > flatwhite-network-card { order: 6; }
+.bento > flatwhite-network-card { order: 7; }
 .bento:not(.room-page):has(> flatwhite-network-card) > .lights-section { grid-column: span 8; display: flex; flex-direction: column; }
 .bento:not(.room-page):has(> flatwhite-network-card) > .lights-section > .lights-grid { flex: 1; grid-auto-rows: 1fr; }
 @container (max-width: 1060px) {
@@ -200,13 +201,24 @@ h2 { font-size: 20px; letter-spacing: -.022em; font-weight: 650; margin: 0; }
 .device-name { color: var(--fg); font-size: 16px; line-height: 1.22; font-weight: 650; letter-spacing: -.018em; text-align: left; border: 0; background: transparent; padding: 0; }
 @media (hover: hover) { .device-name:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; } }
 .brightness { display: flex; align-items: center; margin-top: auto; padding-top: 14px; min-width: 0; }
-.brightness input { width: 100%; min-width: 0; --fill: var(--track); }
+/* The fill animates to the light's level: it fills up when the light turns on and drains to empty when it turns off.
+ * --fw-level is a registered <percentage> (home.ts), which is what lets it transition; it follows --v from syncRange().
+ * It is always amber: an off light sits at 0%, so the colour only shows while it drains. While dragging, the fill tracks the finger. */
+/* [type=range] so this outranks the generic slider in glass.css, which is appended after this file. */
+.brightness input[type=range] {
+  width: 100%; min-width: 0; --fill: var(--active);
+  --fw-level: var(--v, 0%);
+  background: linear-gradient(90deg, var(--fill) 0 var(--fw-level), var(--track) var(--fw-level) 100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brightness input[type=range] { transition: --fw-level .7s cubic-bezier(.16, 1, .3, 1); }
+  .brightness input[type=range]:active { transition: none; }
+}
 .level { display: none; }
 .plug-caption { font-size: 12px; color: var(--muted); padding-top: 14px; margin-top: auto; }
 .light-tile.on { background: linear-gradient(165deg, rgba(255, 200, 120, .5) 0%, rgba(255, 200, 120, .12) 58%, transparent 100%), var(--glass-strong); }
 .dark .light-tile.on { background: linear-gradient(165deg, rgba(255, 178, 80, .34) 0%, rgba(255, 178, 80, .08) 58%, transparent 100%), var(--glass-strong); }
 .light-tile.on .power-toggle { background: var(--active); color: var(--active-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 0 0 1px rgba(255, 255, 255, .2), 0 10px 26px -6px var(--glow); }
-.light-tile.on .brightness input { --fill: var(--active); }
 .light-tile.on {
   box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 0 22px var(--thick),
     calc(var(--sx, 0) * 3px) calc(var(--sy, 1) * 3px + 2px) 6px -2px var(--contact),
@@ -288,7 +300,8 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .backdrop-view > * { transition: opacity .9s cubic-bezier(.2, .8, .2, 1); }
-  .tiltable { transition: transform .65s cubic-bezier(.16, 1, .3, 1), background .45s cubic-bezier(.2, .8, .2, 1), box-shadow .6s cubic-bezier(.16, 1, .3, 1); }
+  /* No box-shadow transition: the shadow follows the light (light.ts), and transitioning it re-animated every glass panel on each light write. */
+  .tiltable { transition: transform .65s cubic-bezier(.16, 1, .3, 1), background .45s cubic-bezier(.2, .8, .2, 1); }
   .tiltable.pressed { transition-duration: .12s; }
   .power-toggle, .nav-item, .theme-button, .swatch, .weather-compact, .open-player, .transport .icon-button, .play-button {
     transition: background-color .25s cubic-bezier(.2, .8, .2, 1), color .25s, box-shadow .35s cubic-bezier(.2, .8, .2, 1), transform .2s;
@@ -319,7 +332,9 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .media-display { margin: 20px 0 18px; }
 
 /* ---------- Live activities ---------- */
-.activities { display: flex; gap: 10px; margin: -8px 0 24px; overflow-x: auto; padding: 4px 4px 12px; scrollbar-width: none; }
+/* A scrolling row clips at its padding edge, shadows included: the padding is as deep as the capsule's drop shadow
+ * (30px below, 16px to the sides), and the negative margins keep the capsules exactly where they were. */
+.activities { display: flex; gap: 10px; margin: -10px -14px 4px; overflow-x: auto; padding: 6px 18px 32px; scrollbar-width: none; }
 .activities::-webkit-scrollbar { display: none; }
 .activity {
   position: relative; isolation: isolate; flex: none; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px;
@@ -409,3 +424,9 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .door-chip::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; }
 .door-chip.open { color: #c46f00; }
 .door-chip.open::before { background: #ff9f0a; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 159, 10, .2); }
+
+/* While scrolling, lensed glass uses plain frosted blur (set by home.ts onScroll); the lens returns when scrolling stops. */
+.home.is-scrolling .lensed {
+  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
+  backdrop-filter: blur(26px) saturate(190%) !important;
+}

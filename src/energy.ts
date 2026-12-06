@@ -69,7 +69,15 @@ export class FlatwhiteEnergyCard extends HTMLElement {
     this.build();
     this.update();
   }
-  set hass(value: Hass) { this.data = value; this.update(); }
+  /** Home Assistant pushes hass on every state change; only the live power reading needs a redraw between the minute ticks. */
+  set hass(value: Hass) {
+    const before = this.config.power ? this.data?.states[this.config.power] : undefined;
+    this.data = value;
+    const after = this.config.power ? value.states[this.config.power] : undefined;
+    const unchanged = before?.state === after?.state && before?.attributes?.unit_of_measurement === after?.attributes?.unit_of_measurement;
+    if (this.nodes.card && this.fetchedAt && unchanged) return;
+    this.update();
+  }
   get hass() { return this.data as Hass; }
   connectedCallback() { this.build(); this.update(); this.tick = setInterval(() => this.update(), 60000); }
   disconnectedCallback() { if (this.tick) clearInterval(this.tick); }

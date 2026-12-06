@@ -294,8 +294,18 @@ export class FlatwhiteVacuumCard extends HTMLElement {
     this.update();
   }
 
+  /** What the map layout was last computed from. layoutMap() reads the box size (a forced layout), so it only runs when these change. */
+  private geo: { rooms?: Room[]; camRooms?: unknown; calib?: unknown } = {};
+  private roomsRaw: unknown = undefined;
+  private parsedRooms: Room[] = [];
+
   private renderRooms(rooms: Room[], current: string, locked: boolean) {
-    this.readMapRooms(rooms);
+    const cam = this.data?.states[`camera.${this.object}_map`];
+    const geometry = rooms !== this.geo.rooms || cam?.attributes.rooms !== this.geo.camRooms || cam?.attributes.calibration_points !== this.geo.calib;
+    if (geometry) {
+      this.geo = { rooms, camRooms: cam?.attributes.rooms, calib: cam?.attributes.calibration_points };
+      this.readMapRooms(rooms);
+    }
     const list = this.mapRooms.length && this.calib ? this.mapRooms : [];
     const ids = new Set(list.map((r) => r.id));
     for (const [id, pin] of this.roomChips) if (!ids.has(id)) { pin.remove(); this.roomChips.delete(id); }
@@ -321,7 +331,8 @@ export class FlatwhiteVacuumCard extends HTMLElement {
       pin.disabled = locked;
     }
     this.nodes.card.classList.toggle('locked', locked);
-    this.layoutMap();
+    // The image's load event and the ResizeObserver cover the other reasons to re-lay out.
+    if (geometry) this.layoutMap();
   }
 
   private update() {
@@ -355,7 +366,10 @@ export class FlatwhiteVacuumCard extends HTMLElement {
     n.progress.textContent = bits.join(' · ');
     n.progress.hidden = !bits.length;
 
-    const rooms = parseRooms(vac?.attributes.rooms);
+    // The rooms attribute is a string to parse; only parse it again when it changes.
+    const raw = vac?.attributes.rooms;
+    if (raw !== this.roomsRaw) { this.roomsRaw = raw; this.parsedRooms = parseRooms(raw); }
+    const rooms = this.parsedRooms;
     this.renderRooms(rooms, current, running || this.busy);
     const picked = rooms.filter((r) => this.selected.has(r.id)).map((r) => r.name);
     n.roomsHint.textContent = picked.length ? picked.join(', ') : this.mapRooms.length ? 'Tap rooms on the map to clean just those' : '';
@@ -394,7 +408,11 @@ export class FlatwhiteVacuumCard extends HTMLElement {
     const label = state === 'cleaning' ? 'Pause' : paused ? 'Resume' : this.selected.size
       ? `Clean ${this.selected.size} room${this.selected.size > 1 ? 's' : ''}` : 'Clean all';
     const glyph = state === 'cleaning' ? 'mdi:pause' : 'mdi:play';
-    primary.replaceChildren(icon(glyph), el('span', '', label));
+    // A new ha-icon has to resolve its icon again, so only rebuild the button's content when it changes.
+    if (primary.dataset.content !== `${glyph}|${label}`) {
+      primary.dataset.content = `${glyph}|${label}`;
+      primary.replaceChildren(icon(glyph), el('span', '', label));
+    }
     primary.disabled = this.busy || !connected(this.data) || state === 'unavailable' || state === 'returning';
     (n.dock as HTMLButtonElement).disabled = this.busy || !connected(this.data) || state === 'docked' || state === 'returning';
 

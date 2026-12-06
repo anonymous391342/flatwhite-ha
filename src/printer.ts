@@ -7,7 +7,7 @@ import { photo as photoUrl, bindPhoto } from './photos';
  * 3D printer card for Bambu Lab printers (ha-bambulab integration):
  * what's printing, progress and time left, nozzle and bed temperatures,
  * the AMS filament slots, the chamber light and the camera.
- * Entities are found from the printer's prefix, e.g. "p1s_01p00a3b0800406".
+ * Entities are found from the printer's prefix, e.g. "p1s_01p00a000000000".
  */
 export interface PrinterConfig {
   type?: string;
@@ -44,15 +44,36 @@ export class FlatwhitePrinterCard extends HTMLElement {
   attributeChangedCallback() { this.applyAppearance(); }
 
   setConfig(config: PrinterConfig) {
-    if (!config.prefix) throw new Error('Set the printer entity prefix, e.g. "p1s_01p00a3b0800406".');
+    if (!config.prefix) throw new Error('Set the printer entity prefix, e.g. "p1s_01p00a000000000".');
     this.config = { ...config };
     this.build();
     this.update();
   }
-  set hass(value: Hass) { this.data = value; this.update(); }
+  /** Whether the card is on screen; the camera only refreshes while it is. */
+  private visible = true;
+  private visibility?: IntersectionObserver;
+  private pending?: ReturnType<typeof setTimeout>;
+  /** Home Assistant pushes hass on every state change; coalesce them into one update per 300 ms. */
+  set hass(value: Hass) {
+    this.data = value;
+    if (this.pending) return;
+    this.pending = setTimeout(() => { this.pending = undefined; this.update(); }, 300);
+  }
   get hass() { return this.data as Hass; }
-  connectedCallback() { this.build(); this.update(); this.cameraTimer = setInterval(() => this.refreshCamera(), CAMERA_REFRESH_MS); }
-  disconnectedCallback() { if (this.confirmTimer) clearTimeout(this.confirmTimer); if (this.cameraTimer) clearInterval(this.cameraTimer); }
+  connectedCallback() {
+    this.build(); this.update();
+    this.visibility = new IntersectionObserver(([entry]) => { this.visible = entry.isIntersecting; });
+    this.visibility.observe(this);
+    this.cameraTimer = setInterval(() => this.refreshCamera(), CAMERA_REFRESH_MS);
+  }
+  disconnectedCallback() {
+    if (this.confirmTimer) clearTimeout(this.confirmTimer);
+    if (this.cameraTimer) clearInterval(this.cameraTimer);
+    if (this.pending) clearTimeout(this.pending);
+    this.pending = undefined;
+    this.visibility?.disconnect();
+    this.visibility = undefined;
+  }
   getCardSize() { return 5; }
   getGridOptions() { return { columns: 12, rows: 4, min_columns: 6, min_rows: 3 }; }
 
@@ -205,7 +226,7 @@ export class FlatwhitePrinterCard extends HTMLElement {
   /** A fresh camera frame (the proxy URL carries its own access token). */
   private refreshCamera() {
     const img = this.nodes.view as HTMLImageElement | undefined;
-    if (!img || img.dataset.kind !== 'camera' || document.hidden) return;
+    if (!img || img.dataset.kind !== 'camera' || document.hidden || !this.visible) return;
     const pic = this.e('camera', 'camera')?.attributes.entity_picture;
     if (pic) img.src = `${pic}${pic.includes('?') ? '&' : '?'}t=${Date.now()}`;
   }

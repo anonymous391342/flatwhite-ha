@@ -117,6 +117,8 @@ export class Lighting {
     return r;
   }
 
+  /** When the light last wrote to the panels; moving writes are capped at about 25 per second. */
+  private last = 0;
   private kick(once = false) {
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => this.frame(once));
@@ -136,6 +138,12 @@ export class Lighting {
     const ease = this.still ? 1 : 0.16;
     this.light.x += (this.target.x - this.light.x) * ease;
     this.light.y += (this.target.y - this.light.y) * ease;
+    const moving = Math.abs(this.target.x - this.light.x) + Math.abs(this.target.y - this.light.y) > 0.6;
+    // Each write repaints every glass panel (shadow, highlight, backdrop blur), so while the light is
+    // moving write at most about 25 times a second. The final position is always written.
+    const now = performance.now();
+    if (!once && moving && now - this.last < 40) { this.kick(); return; }
+    this.last = now;
     for (const panel of this.panels) {
       if (!panel.isConnected) continue;
       const r = this.rect(panel);
@@ -151,7 +159,6 @@ export class Lighting {
       this.write(panel, 3, (dx / len).toFixed(2));
       this.write(panel, 4, (dy / len).toFixed(2));
     }
-    const moving = Math.abs(this.target.x - this.light.x) + Math.abs(this.target.y - this.light.y) > 0.6;
     if (moving && !once) this.kick();
   }
 }
