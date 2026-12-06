@@ -187,6 +187,8 @@ export class FlatwhiteHomeCard extends HTMLElement {
   private climateLayout():ClimateLayout{const stored=this.prefs.climateLayout as ClimateLayout;return CLIMATE_LAYOUTS.includes(stored)?stored:(this.config.climate?.layout??'tiles');}
   /** The Back and Next buttons on the climate card: step the layout (+1 or -1), remember it in this browser, and rebuild. */
   private stepClimateLayout(step:number){const y=window.scrollY;const n=CLIMATE_LAYOUTS.length;const i=CLIMATE_LAYOUTS.indexOf(this.climateLayout());this.prefs.climateLayout=CLIMATE_LAYOUTS[(((i+step)%n)+n)%n];savePrefs('flatwhite-home',this.prefs);this.revision='';this.build();this.update();window.scrollTo(0,y);}
+  /** Animates a light tile's text. Cancelling an animation rejects its `finished` promise; nothing waits on it, so the rejection is handled here (test DOMs report it otherwise). */
+  private fadeText(tile:LightTile,frames:Keyframe[],options:KeyframeAnimationOptions){const a=tile.state.animate(frames,options);a.finished.catch(()=>{});return a;}
   /** Ramps a light's percentage to `target` (0 when off); home.css fills the bar to the same level. Turning off fades the
    * number out and then shows "Off"; turning on counts up from the level it had. While the slider is being dragged, it jumps. */
   private ramp(tile:LightTile,target:number){
@@ -202,7 +204,7 @@ export class FlatwhiteHomeCard extends HTMLElement {
     if(off&&from===0){this.showOff(tile,!instant);return;}
     if(!off&&tile.fade){tile.fade.cancel();tile.fade=undefined;}
     const dur=instant?0:off?700:800;
-    if(off&&dur)tile.fade=tile.state.animate([{opacity:1},{opacity:0}],{duration:dur,easing:'ease-in',fill:'forwards'});
+    if(off&&dur)tile.fade=this.fadeText(tile,[{opacity:1},{opacity:0}],{duration:dur,easing:'ease-in',fill:'forwards'});
     const begin=()=>{
     const start=performance.now();
     const step=(now:number)=>{
@@ -224,12 +226,12 @@ export class FlatwhiteHomeCard extends HTMLElement {
   private swapText(tile:LightTile,write:()=>void){
     const token=tile.token;
     tile.fade?.cancel();
-    const out=tile.state.animate([{opacity:1},{opacity:0}],{duration:160,easing:'ease-in',fill:'forwards'});
+    const out=this.fadeText(tile,[{opacity:1},{opacity:0}],{duration:160,easing:'ease-in',fill:'forwards'});
     tile.fade=out;
     out.onfinish=()=>{
       if(tile.token!==token){out.cancel();return;}
       write();
-      tile.fade=tile.state.animate([{opacity:0},{opacity:1}],{duration:320,easing:'ease-out'});
+      tile.fade=this.fadeText(tile,[{opacity:0},{opacity:1}],{duration:320,easing:'ease-out'});
       out.cancel();
     };
   }
@@ -242,7 +244,7 @@ export class FlatwhiteHomeCard extends HTMLElement {
     tile.label='Off';
     tile.state.textContent='Off';
     if(tile.level)tile.level.textContent='Off';
-    if(animate)tile.state.animate([{opacity:0},{opacity:1}],{duration:350,easing:'ease-out'});
+    if(animate)this.fadeText(tile,[{opacity:0},{opacity:1}],{duration:350,easing:'ease-out'});
   }
   private async toggleRoom(id:string){const ls=(this.config.lights||[]).filter(l=>l.room===id&&validState(this.entity(l.entity)?.state));if(!ls.length||!connected(this.data))return;const anyOn=ls.some(l=>this.entity(l.entity)?.state==='on');const target=ls.filter(l=>(this.entity(l.entity)?.state==='on')===anyOn);this.nodes.error.hidden=true;for(const l of target)this.intend(l.entity,anyOn?'off':'on');this.update();await Promise.all(target.map(l=>this.send(l.entity,anyOn?'turn_off':'turn_on')));}
   private renderRooms(){if(!this.roomRows.length)return;let roomsOn=0;for(const r of this.roomRows){const ls=(this.config.lights||[]).filter(l=>l.room===r.id);const on=ls.filter(l=>this.entity(l.entity)?.state==='on');const acts=this.roomActivity(r.id);if(on.length||acts.length)roomsOn++;r.row.classList.toggle('lit',on.length>0);r.row.classList.toggle('busy',acts.length>0);setText(r.count,on.length?String(on.length):'');r.count.setAttribute('aria-label',`${on.length} of ${ls.length} lights on`);r.count.hidden=!on.length;
