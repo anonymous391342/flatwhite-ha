@@ -15,7 +15,7 @@ ha-icon { --mdc-icon-size: 18px; }
 
 /* Battery dot colours. Colours and glass come from glass.css (.light / .dark). */
 .eink.dark { --c-green: #8bcb9a; --c-yellow: #e6c16d; --c-red: #ff4d4d; --c-idle: #7d8ba0; }
-.eink.light { --c-green: #287941; --c-yellow: #b07d12; --c-red: #c62828; --c-idle: #8a95a3; }
+.eink.light { --c-green: #287941; --c-yellow: #d19a2e; --c-red: #c62828; --c-idle: #8a95a3; }
 
 .eink {
   height: 100%;
@@ -82,14 +82,20 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overf
 .icon-button { width: 38px; height: 38px; }
 .icon-button ha-icon { --mdc-icon-size: 19px; }
 
-/* Settings button: hidden until the card is hovered or focused. Touch screens have no hover, so it stays visible there. */
-.settings { opacity: 0; transition: opacity .25s ease; }
-.eink:hover .settings, .eink:focus-within .settings, .settings:focus-visible { opacity: 1; }
-@media (hover: none) { .settings { opacity: 1; } }
+.info { gap: 0; }
+/* The Next photo button fades in and makes room for itself: the wrapper's height grows from 0 to the button's height. */
+.next-wrap {
+  display: flex; align-items: center; gap: 8px;
+  max-height: 0; opacity: 0; margin-top: 0; overflow: hidden;
+  transition: max-height .4s ease, opacity .3s ease, margin-top .4s ease;
+}
+/* Shown while the card is hovered or focused (always on touch screens), and only when the canvas can take a next photo. */
+.has-next:hover .next-wrap, .has-next:focus-within .next-wrap { max-height: 60px; opacity: 1; margin-top: 14px; }
+@media (hover: none) { .has-next .next-wrap { max-height: 60px; opacity: 1; margin-top: 14px; } }
+@media (prefers-reduced-motion: reduce) { .next-wrap { transition: none; } }
 
 .next-button {
-  margin-top: auto;
-  width: 100%;
+  flex: 1; min-width: 0;
   height: 44px;
   border-radius: 999px;
   gap: 7px;
@@ -121,6 +127,9 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overf
 .dot[data-level="red"] { background: var(--c-red); }
 
 .error { grid-column: 1 / -1; grid-row: 4; margin: 0; font-size: 13px; color: var(--warn); }
+/* No battery row unless the battery is low: the photo takes the space, and any error moves up into the battery row. */
+.eink:not(.has-battery) { grid-template-rows: minmax(0, 1fr) auto; }
+.eink:not(.has-battery) .error { grid-row: 3; }
 
 /* Settings sheet. It sits in a wrapper beside the card; the wrapper carries the .light/.dark class so the theme variables apply to it. */
 dialog {

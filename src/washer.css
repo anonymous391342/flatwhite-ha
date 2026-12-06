@@ -26,13 +26,16 @@ ha-icon { --mdc-icon-size: 18px; }
   min-width: 0;
 }
 
-header { display: flex; align-items: flex-start; gap: 12px; }
-.titles { flex: 1; min-width: 0; }
-h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.maker { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-.status { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--fg); }
-.detail { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+/* Header grid: ring | name | settings | chip on the top row; maker, status and detail rows below. */
+header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 12px; align-items: start; }
+.titles { display: contents; }
+h2 { grid-column: 2; grid-row: 1; margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maker { grid-column: 2; grid-row: 2; margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+/* contain: inline-size stops the long status text from widening the header's columns. */
+.status { grid-column: 2 / -1; grid-row: 3; contain: inline-size; margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail { grid-column: 2 / -1; grid-row: 4; contain: inline-size; margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
 .chip {
+  grid-column: 4; grid-row: 1;
   font-size: 12px; font-weight: 600; color: var(--muted);
   background: var(--well); border-radius: 999px; padding: 6px 11px; white-space: nowrap;
 }
@@ -52,6 +55,7 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overf
 
 .ring {
   --p: 0;
+  grid-column: 1; grid-row: 1 / span 4; align-self: start;
   width: 64px; height: 64px; flex: none; border-radius: 50%; position: relative;
   display: grid; place-items: center;
   background: conic-gradient(var(--water) calc(var(--p) * 1%), var(--track) 0);
@@ -63,7 +67,11 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overf
 .ring-percent { display: none; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ring.show-percent .ring-icon { display: none; }
 .ring.show-percent .ring-percent { display: block; }
-.washer[data-state="finished"] .ring-icon ha-icon { color: var(--water); }
+/* Finished: green ring with a green checkmark in place of the washing machine icon. */
+.done-icon { display: none; }
+.washer[data-state="finished"] .ring { background: var(--ok); }
+.washer[data-state="finished"] .ring-icon .wash-icon { display: none; }
+.washer[data-state="finished"] .ring-icon .done-icon { display: inline-block; color: var(--ok); }
 
 /* Settings sheet. It sits inside the card so the theme variables apply to it. */
 dialog {
@@ -84,6 +92,8 @@ dialog input {
 .sheet-note { font-size: 12px; line-height: 1.5; color: var(--secondary-text-color,#606b78); margin-bottom: 0; }
 
 /* Settings button: hidden until the card is hovered or focused. Touch screens have no hover, so it stays visible there. */
-.settings { opacity: 0; transition: opacity .25s ease; }
+.settings { grid-column: 3; grid-row: 1; opacity: 0; }
+/* glass.css sets a shared .icon-button transition without opacity; this rule (more specific) keeps the fade. */
+.icon-button.settings { transition: opacity .3s ease, background-color .25s cubic-bezier(.2, .8, .2, 1), color .25s, box-shadow .35s cubic-bezier(.2, .8, .2, 1); }
 :host(:hover) .settings, :host(:focus-within) .settings, .settings:focus-visible { opacity: 1; }
 @media (hover: none) { .settings { opacity: 1; } }

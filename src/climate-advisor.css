@@ -1,0 +1,37 @@
+/* Climate, window advisor: whether to air each room now, the indoor and outdoor water content, and
+ * the condensation check. Built on coffee.css; glass comes from glass.css (the card uses `climate`). */
+ha-card { grid-template-rows: auto minmax(0, 1fr); gap: 14px; }
+
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); opacity: .5; }
+.dot[data-state=good] { background: var(--success); opacity: 1; }
+.dot[data-state=warn] { background: var(--warning); opacity: 1; }
+.dot[data-state=high] { background: var(--danger); opacity: 1; }
+.dot[data-state=none] { background: var(--muted); opacity: .5; }
+
+.advisor-list { display: grid; gap: 12px; grid-auto-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.advisor-room {
+  display: grid; gap: 8px; align-content: center; min-width: 0; padding: 14px 16px;
+  border-radius: 22px; background: var(--well); border: 1px solid var(--line);
+}
+.advisor-top { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.advisor-name { font-size: 15px; font-weight: 650; letter-spacing: -.02em; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.advisor-top .dot { margin-top: 6px; }
+.advisor-meta { font-size: 12px; color: var(--muted); white-space: nowrap; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* The verdict is the headline of each room: a short line of advice. */
+.advisor-verdict { display: flex; align-items: center; min-height: 34px; font-size: 20px; font-weight: 600; letter-spacing: -.025em; line-height: 1.15; color: var(--fg); }
+
+/* Inside and outside water content, on the same scale, so the bars compare directly. */
+.air-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.air-track { position: relative; height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.air-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: inherit; background: var(--fg); opacity: .6; }
+.air-value { color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.advisor-dew { font-size: 12px; color: var(--muted); line-height: 1.3; font-variant-numeric: tabular-nums; }
+
+@container (max-width: 320px) {
+  ha-card { padding: 16px; gap: 10px; }
+  .advisor-verdict { font-size: 17px; }
+  .advisor-room { padding: 12px; }
+  .air-row { grid-template-columns: 48px minmax(0, 1fr) auto; }
+}

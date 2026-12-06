@@ -37,6 +37,8 @@ const OPTIONS: [string, string, string][] = [
   ['hygiene', 'Hygiene+', 'mdi:shield-check-outline'],
 ];
 const CONFIRM_MS = 4000;
+/** Short rinse programmes that leave the machine empty, so there is nothing to unload when they finish. */
+const NO_UNLOAD_PROGRAMS = new Set(['quick_power_wash']);
 
 /** Dishwasher consumables: green at 60% and above, yellow from 30% to below 60%, red below 30%. */
 function levelOf(v: number) {
@@ -65,6 +67,8 @@ interface Snapshot {
   door: 'open' | 'closed' | 'locked' | '';
   remote: boolean;
   controls: boolean; // false = status only, hide programs, options and start/stop
+  /** A short rinse run that leaves the machine empty, so there is nothing to unload. */
+  rinseOnly?: boolean;
 }
 
 function homeConnect(get: Get, p: string): Snapshot {
@@ -110,6 +114,7 @@ function miele(get: Get, p: string): Snapshot {
     door: door?.state === 'on' ? 'open' : door?.state === 'off' ? 'closed' : '',
     remote: get(`binary_sensor.${p}_mobile_start`)?.state === 'on',
     controls: false,
+    rinseOnly: NO_UNLOAD_PROGRAMS.has(program) && elapsed < 15,
   };
 }
 
@@ -181,7 +186,11 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     ring.setAttribute('role', 'img');
     this.nodes.ring = ring;
     const ringIcon = el('span', 'ring-icon');
-    ringIcon.append(icon('mdi:dishwasher'));
+    const dishIcon = icon('mdi:dishwasher');
+    dishIcon.classList.add('dish-icon');
+    const doneIcon = icon('mdi:check');
+    doneIcon.classList.add('done-icon');
+    ringIcon.append(dishIcon, doneIcon);
     this.nodes.percent = el('span', 'ring-percent');
     ring.append(ringIcon, this.nodes.percent);
     const titles = el('div', 'titles');
@@ -357,8 +366,9 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const live = num(this.data?.states[`sensor.${p}_rinse_aid_level`]?.state);
     const salt = num(this.data?.states[`sensor.${p}_salt_level`]?.state);
     const rinse = Number.isFinite(stored) ? stored : running ? NaN : live;
-    const levels: Record<string, number> = { rinse, salt };
-    for (const c of this.consumableNodes) c.dot.dataset.level = levelOf(levels[c.key]);
+    // Salt: the sensor reports 3 when the salt is full, so 3 is green and any other value is yellow.
+    const levels: Record<string, string> = { rinse: levelOf(rinse), salt: salt === 3 ? 'ok' : 'low' };
+    for (const c of this.consumableNodes) c.dot.dataset.level = levels[c.key];
   }
 
   private update() {
@@ -388,7 +398,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
         ? ` · done at ${new Intl.DateTimeFormat(this.data.locale?.language || navigator.language, { hour: '2-digit', minute: '2-digit' }).format(s.finish)}`
         : '';
       detail = `${minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes} min`} left${at}`;
-    } else if (s.op === 'finished') detail = 'Ready to unload';
+    } else if (s.op === 'finished') detail = s.rinseOnly ? '' : 'Ready to unload';
     else if (s.controls && !running && !s.remote && s.op !== 'unavailable') {
       detail = 'Turn on Remote Start on the dishwasher to start it from here';
     }

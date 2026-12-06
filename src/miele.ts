@@ -1,10 +1,10 @@
 import { el } from './types';
 
 /** Miele operation states mapped to the card's state names.
- * "in_use" is confirmed from a live run. The others are still guesses until seen. */
+ * "in_use" and "program_ended" are confirmed from a live run. The others are still guesses until seen. */
 export const MIELE_STATE: Record<string, string> = {
   off: 'inactive', on: 'ready', in_use: 'run', programmed: 'delayedstart', waiting_to_start: 'delayedstart',
-  pause: 'pause', finished: 'finished', failure: 'error',
+  pause: 'pause', finished: 'finished', program_ended: 'finished', failure: 'error',
   action_required: 'actionrequired', aborting: 'aborting',
 };
 
@@ -32,7 +32,7 @@ export function titleCase(s: string) {
 /** Footer dot palette and layout for a Miele card whose root element has the class `cls`. */
 export function dotCss(cls: string) {
   return `
-.${cls}.light { --fg: #202a36; --muted: #546170; --c-ok: #287941; --c-low: #966810; --c-empty: #c62828; --c-idle: #546170; }
+.${cls}.light { --fg: #202a36; --muted: #546170; --c-ok: #287941; --c-low: #d19a2e; --c-empty: #c62828; --c-idle: #546170; }
 .${cls}.dark { --fg: #f6f8fb; --muted: #c0c9d7; --c-ok: #8bcb9a; --c-low: #e6c16d; --c-empty: #ff4d4d; --c-idle: #c0c9d7; }
 .consumables { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 12px; color: var(--muted); }
 .consumable { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }

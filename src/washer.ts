@@ -125,7 +125,11 @@ export class FlatwhiteWasherCard extends HTMLElement {
     ring.setAttribute('role', 'img');
     this.nodes.ring = ring;
     const ringIcon = el('span', 'ring-icon');
-    ringIcon.append(icon('mdi:washing-machine'));
+    const washIcon = icon('mdi:washing-machine');
+    washIcon.classList.add('wash-icon');
+    const doneIcon = icon('mdi:check');
+    doneIcon.classList.add('done-icon');
+    ringIcon.append(washIcon, doneIcon);
     this.nodes.percent = el('span', 'ring-percent');
     ring.append(ringIcon, this.nodes.percent);
 
@@ -269,7 +273,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     n.ring.classList.toggle('show-percent', running && !Number.isNaN(s.progress));
     n.percent.textContent = `${Math.round(pct)}%`;
     n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : label);
-    n.ring.hidden = !running;
+    n.ring.hidden = !running && s.op !== 'finished';
     n.product.style.zoom = String(this.imageScale);
 
     const chip = s.problem ? 'Check machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';

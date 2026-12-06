@@ -1,0 +1,53 @@
+/* Climate, scale layout: each room shows its temperature in large type, then CO2 and humidity
+ * as bars with a marker at the current value. Built on coffee.css; glass comes from glass.css
+ * (the card uses the `climate` class). */
+ha-card { grid-template-rows: auto minmax(0, 1fr); gap: 14px; }
+
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); opacity: .5; }
+.dot[data-state=none] { background: var(--muted); opacity: .5; }
+
+.dot[data-state=good] { background: var(--success); opacity: 1; }
+.dot[data-state=warn] { background: var(--warning); opacity: 1; }
+.dot[data-state=high] { background: var(--danger); opacity: 1; }
+
+.scale-list { display: grid; gap: 12px; grid-auto-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.scale-room {
+  display: grid; gap: 14px; align-content: center; min-width: 0; padding: 14px 16px;
+  border-radius: 22px; background: var(--well); border: 1px solid var(--line);
+}
+
+.scale-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.scale-name { font-size: 15px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scale-temp { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.scale-temp .scale-value { font-size: 30px; line-height: 1; font-weight: 500; letter-spacing: -.035em; }
+.scale-temp .scale-unit { font-size: 14px; color: var(--muted); }
+
+.scale-row { display: grid; gap: 6px; min-width: 0; }
+.scale-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); }
+.scale-metric { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.scale-reading { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; color: var(--fg); font-variant-numeric: tabular-nums; }
+.scale-value { font-size: 15px; font-weight: 650; }
+.scale-unit { font-size: 12px; color: var(--muted); }
+
+/* The bars. CO2: fresh to 800 ppm, stuffy to 1400, ventilate above (400 to 2000 ppm scale).
+ * Humidity: dry below 40 %, comfortable 40 to 60 %, damp above 60 %. */
+.scale-track {
+  position: relative; height: 10px; border-radius: 999px; opacity: .9;
+  box-shadow: inset 0 0 0 1px var(--rim-low);
+}
+.scale-track[data-metric=co2] { background: linear-gradient(90deg, var(--success) 0 25%, var(--warning) 25% 62.5%, var(--danger) 62.5% 100%); }
+.scale-track[data-metric=humidity] { background: linear-gradient(90deg, var(--warning) 0 40%, var(--success) 40% 60%, var(--danger) 60% 100%); }
+
+.scale-marker {
+  position: absolute; top: 50%; left: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+  border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--fg), 0 4px 10px -2px var(--drop);
+  transition: left .6s cubic-bezier(.16, 1, .3, 1);
+}
+.scale-marker[hidden] { display: none; }
+
+@container (max-width: 320px) {
+  ha-card { padding: 16px; gap: 10px; }
+  .scale-temp .scale-value { font-size: 24px; }
+  .scale-room { padding: 12px; gap: 10px; }
+  .scale-head { flex-wrap: wrap; }
+}

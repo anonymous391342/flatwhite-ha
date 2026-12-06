@@ -1,0 +1,54 @@
+/* Climate, rings layout: each room shows its temperature in large type, then CO2 and humidity as
+ * rings that fill as the value rises. Both rings share one size and sit in equal columns.
+ * Built on coffee.css; glass comes from glass.css (the card uses the `climate` class). */
+ha-card { grid-template-rows: auto minmax(0, 1fr); gap: 14px; }
+
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); opacity: .5; }
+.dot[data-state=good] { background: var(--success); opacity: 1; }
+.dot[data-state=warn] { background: var(--warning); opacity: 1; }
+.dot[data-state=high] { background: var(--danger); opacity: 1; }
+.dot[data-state=none] { background: var(--muted); opacity: .5; }
+
+.rings-list { display: grid; gap: 12px; grid-auto-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.rings-room {
+  --ring-size: 104px;
+  display: grid; gap: 16px; align-content: center; min-width: 0; padding: 16px 18px;
+  border-radius: 22px; background: var(--well); border: 1px solid var(--line);
+}
+
+.rings-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+.rings-name { font-size: 15px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rings-temp { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rings-temp-value { font-size: 30px; line-height: 1; font-weight: 500; letter-spacing: -.035em; }
+.rings-temp-unit { font-size: 14px; color: var(--muted); }
+
+/* Two equal columns; each ring block fills its column and centres its ring and caption. */
+.rings-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ring-block { display: grid; justify-items: center; align-content: center; gap: 10px; min-width: 0; }
+
+/* The ring fixed by the room's --ring-size, so every ring is the same size whatever its caption. */
+.ring-wrap { position: relative; width: var(--ring-size); aspect-ratio: 1; }
+/* A conic fill from the top, cut to a thin band by the radial mask. --p is the filled share (0 to 100)
+ * and --c the level colour, both set from the card. */
+.ring {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--c) calc(var(--p, 0) * 1%), var(--track) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
+}
+.ring-centre { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; font-variant-numeric: tabular-nums; }
+.ring-value { font-size: 24px; font-weight: 600; letter-spacing: -.03em; line-height: 1; }
+.ring-unit { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+/* The caption sits in a small pill under the ring. */
+.ring-caption {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: var(--well-hover); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap;
+}
+
+@container (max-width: 320px) {
+  ha-card { padding: 16px; gap: 10px; }
+  .rings-temp-value { font-size: 24px; }
+  .rings-room { --ring-size: 84px; padding: 12px; gap: 12px; }
+  .ring-value { font-size: 19px; }
+}

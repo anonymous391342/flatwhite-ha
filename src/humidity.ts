@@ -10,15 +10,17 @@ export interface HumidityConfig {
   sensor: string;
   /** Every humidifier in this room, e.g. humidifier.living_room_humidifier_r */
   humidifiers: string[];
-  /** Optional sensor holding the target humidity. Without it, the target is worked out from `outdoor`. */
+  /** Sensor holding the target humidity, written by the Anti-Condensation automation. */
   target?: string;
-  /** Outdoor weather entity, e.g. weather.terrace_oldenburg. Used for the target when `target` is not set. */
-  outdoor?: string;
   /** Photo file name in the photos folder. Defaults to humidifier.webp. */
   photo?: string;
   /** Heading shown on the card. Defaults to "Humidity". */
   name?: string;
   style?: 'signature' | 'glass';
+  /** Room id this card belongs to, e.g. bedroom. The card shows on that room's page (default living_room). */
+  room?: string;
+  /** Room name shown next to "Philips". Filled in by the home card from `room`. */
+  location?: string;
 }
 
 const SPEED_LABELS: Record<string, string> = { off: 'Off', sleep: 'Sleep', medium: 'Medium', high: 'High' };
@@ -33,12 +35,6 @@ const num = (s?: string) => (valid(s) ? Number(s) : NaN);
 const isEmpty = (s?: string) => s === 'off' || s?.toLowerCase() === 'empty';
 /** humidifier.living_room_humidifier_r → binary_sensor.living_room_humidifier_r_water_tank */
 const waterSensor = (id: string) => id.replace(/^humidifier\./, 'binary_sensor.') + '_water_tank';
-
-/** Mirrors the target table in the "Anti-Condensation & Quiet Control" automation. */
-export function targetFor(outdoorC: number): number {
-  const t = Number.isFinite(outdoorC) ? outdoorC : 5; // the automation falls back to 5 °C
-  return t < -5 ? 46 : t < -3 ? 47 : t < -2 ? 48 : 50;
-}
 
 /**
  * Approximate minutes until `target` is reached, from the recent rise in humidity.
@@ -64,6 +60,20 @@ export function minutesToTarget(points: { t: number; v: number }[], now: number,
   return eta > 0 && eta <= 240 ? eta : undefined;
 }
 
+/**
+ * Humidity card for the room's humidifiers (Philips, controlled through Home Assistant).
+ *
+ * Target humidity: read from `humidity.target`, normally an input_number that the
+ * "Anti-Condensation & Quiet Control" automation writes every run. That automation
+ * works out the target from the outdoor temperature, so the table lives there only.
+ * The card displays the target, locks the speed buttons while the room is above it,
+ * and estimates the minutes left to reach it.
+ *
+ * Without a usable target (not set, helper deleted, or unavailable) the card acts as a
+ * plain controller: power and speed stay available, nothing is locked, there is no
+ * minutes estimate, and the status is just On or Off. The card never switches the
+ * humidifiers on or off by itself; that is the automation's job.
+ */
 export class FlatwhiteHumidityCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: HumidityConfig = { sensor: '', humidifiers: [] };
@@ -150,11 +160,11 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     if (this.offsetInput) this.offsetInput.value = String(this.offsetY);
     this.sheet?.showModal();
   }
-  /** Target humidity in %, or NaN when it cannot be worked out. */
+  /** Target humidity in %, read from the `target` entity, or NaN when it is not set, unavailable or 0. */
   private get target(): number {
-    if (this.config.target) return num(this.entity(this.config.target)?.state);
-    if (!this.config.outdoor) return NaN;
-    return targetFor(Number(this.entity(this.config.outdoor)?.attributes.temperature));
+    if (!this.config.target) return NaN;
+    const t = num(this.entity(this.config.target)?.state);
+    return t > 0 ? t : NaN; // 0 is not a real target: treat it as no target
   }
   private get running() {
     return this.config.humidifiers.filter((id) => this.entity(id)?.state === 'on');
@@ -185,7 +195,8 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     const header = el('header');
     const heading = el('div', 'heading');
     this.nodes.title = el('h2');
-    heading.append(this.nodes.title, el('span', 'maker', 'Philips'));
+    this.nodes.maker = el('span', 'maker', 'Philips');
+    heading.append(this.nodes.title, this.nodes.maker);
     header.append(heading);
     this.nodes.power = button('Turn humidifiers on', 'mdi:power', () => void this.power(), 'icon-button power');
     header.append(button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'), this.nodes.power);
@@ -222,7 +233,19 @@ export class FlatwhiteHumidityCard extends HTMLElement {
       b.addEventListener('click', () => void this.setSpeed(value));
       return b;
     });
-    segmented.replaceChildren(...this.speeds);
+    // Shown instead of the manual speeds while a target is available. The automation picks the speed.
+    // The selected item reads Automatic. The speed item stays unselected.
+    this.nodes.automatic = el('button', 'segment selected', 'Automatic');
+    this.nodes.automatic.setAttribute('aria-pressed', 'true');
+    this.nodes.autoSpeed = el('button', 'segment', '');
+    this.nodes.autoSpeed.setAttribute('aria-pressed', 'false');
+    // Locked without the disabled attribute, so the items keep their normal look.
+    for (const b of [this.nodes.automatic, this.nodes.autoSpeed]) {
+      (b as HTMLButtonElement).type = 'button';
+      b.setAttribute('aria-disabled', 'true');
+      b.style.display = 'none';
+    }
+    segmented.replaceChildren(...this.speeds, this.nodes.autoSpeed, this.nodes.automatic);
     speedRow.append(segmented);
     controls.append(speedRow);
     card.append(controls);
@@ -307,10 +330,11 @@ export class FlatwhiteHumidityCard extends HTMLElement {
 
     this.nodes.card.className = `humidity ${dark ? 'dark' : 'light'} ${this.cardStyle === 'glass' ? 'glass' : 'signature'}`;
     this.nodes.title.textContent = this.config.name || 'Humidity';
+    this.nodes.maker.textContent = this.config.location ? `Philips · ${this.config.location}` : 'Philips';
 
     const photo = this.nodes.photo as HTMLImageElement;
     bindPhoto(photo, photoUrl(this.config.photo || 'humidifier.webp'));
-    photo.alt = `Humidifier in ${this.config.name || 'this room'}`;
+    photo.alt = `Humidifier in ${this.config.location || this.config.name || 'this room'}`;
     photo.style.transformOrigin = 'center';
     photo.style.transform = `translateY(${this.offsetY}px) scale(${this.imageScale})`;
 
@@ -320,21 +344,17 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     if (wantsTrend) this.refreshHistory();
     const eta = wantsTrend ? minutesToTarget(this.history, now, current, target) : undefined;
 
+    // Without a target the card is only a controller, so the status says just On or Off.
+    const hasTarget = Number.isFinite(target);
     const status = !online
       ? 'Unavailable'
       : low.length
         ? 'Refill water'
-        : !on
-          ? gap < 0
-            ? 'Standby'
-            : 'Off'
-          : gap < 0
-            ? 'Above target'
-            : gap === 0
-              ? 'At target'
-            : gap <= 2
-              ? 'Almost there'
-              : 'Humidifying';
+        : !hasTarget
+          ? on ? 'On' : 'Off'
+          : !on
+            ? gap < 0 ? 'Standby' : 'Off'
+            : gap < 0 ? 'Above target' : gap === 0 ? 'At target' : gap <= 2 ? 'Almost there' : 'Humidifying';
     let detail = '';
     if (!online) detail = 'Check the Home Assistant connection';
     else if (low.length) detail = 'Fill the water tank to continue';
@@ -344,10 +364,10 @@ export class FlatwhiteHumidityCard extends HTMLElement {
 
     this.nodes.value.textContent = Number.isFinite(current) ? String(current) : '—';
     this.nodes.unit.textContent = Number.isFinite(current) ? '%' : '';
-    this.nodes.caption.textContent = Number.isFinite(target) ? `Target humidity ${target}%` : 'Target humidity unknown';
+    this.nodes.caption.textContent = hasTarget ? `Target humidity ${target}%` : 'Room humidity';
 
     // Above target the humidifiers are meant to stay off, so the speed buttons are locked.
-    const aboveTarget = gap < 0;
+    const aboveTarget = hasTarget && gap < 0;
     const busy = !online || this.pending;
     const power = this.nodes.power as HTMLButtonElement;
     power.disabled = busy || !this.config.humidifiers.length;
@@ -362,6 +382,13 @@ export class FlatwhiteHumidityCard extends HTMLElement {
       b.setAttribute('aria-pressed', String(selected));
       b.disabled = busy || aboveTarget;
     }
+    // With a target: the cruise control item (selected) and the speed the automation has set.
+    this.nodes.automatic.style.display = hasTarget ? '' : 'none';
+    // While the automation has the humidifiers off, the item reads Monitoring instead of Automatic.
+    this.nodes.automatic.textContent = hasTarget && !on ? 'Monitoring' : 'Automatic';
+    this.nodes.autoSpeed.style.display = hasTarget ? '' : 'none';
+    this.nodes.autoSpeed.textContent = SPEED_LABELS[speed] ?? 'On';
+    for (const b of this.speeds) b.style.display = hasTarget ? 'none' : '';
 
     const waterState = !this.waterKnown ? 'Unavailable' : low.length ? 'Refill needed' : 'OK';
     this.mark('water', low.length ? 'refill' : this.waterKnown ? 'ready' : 'inactive', `Water: ${waterState}`);
@@ -436,7 +463,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
 
   private async setSpeed(value: string) {
     if (!connected(this.data)) return;
-    if (num(this.entity(this.config.sensor)?.state) > this.target) return; // above target: speed is locked
+    if (Number.isFinite(this.target) && num(this.entity(this.config.sensor)?.state) > this.target) return; // above target: speed is locked
     const ids = this.config.humidifiers;
     await this.perform(async () => {
       if (value === 'off') return this.data!.callService('humidifier', 'turn_off', { entity_id: ids });

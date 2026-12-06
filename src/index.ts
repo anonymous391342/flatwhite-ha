@@ -11,6 +11,13 @@ import {FlatwhiteNetworkCard} from './network';
 import {FlatwhiteEnergyCard} from './energy';
 import {FlatwhiteEinkCard} from './eink';
 import {FlatwhiteHumidityCard} from './humidity';
+import {FlatwhiteClimateCard} from './climate';
+import {FlatwhiteClimateScaleCard} from './climate-scale';
+import {FlatwhiteClimateRingsCard} from './climate-rings';
+import {FlatwhiteClimateAiringCard} from './climate-airing';
+import {FlatwhiteClimateAdvisorCard} from './climate-advisor';
+import {FlatwhiteClimateNightCard} from './climate-night';
+import {FlatwhiteClimateHeatCard} from './climate-heat';
 if(!customElements.get('flatwhite-coffee-card'))customElements.define('flatwhite-coffee-card',FlatwhiteCoffeeCard);
 // The home card creates the Tesla card with `new`, so the element must be defined before any home card builds.
 if(!customElements.get('flatwhite-tesla-card'))customElements.define('flatwhite-tesla-card',FlatwhiteTeslaCard);
@@ -25,6 +32,13 @@ if(!customElements.get('flatwhite-energy-card'))customElements.define('flatwhite
 if(!customElements.get('flatwhite-eink-card'))customElements.define('flatwhite-eink-card',FlatwhiteEinkCard);
 if(!customElements.get('flatwhite-weather-card'))customElements.define('flatwhite-weather-card',FlatwhiteWeatherCard);
 if(!customElements.get('flatwhite-humidity-card'))customElements.define('flatwhite-humidity-card',FlatwhiteHumidityCard);
+if(!customElements.get('flatwhite-climate-card'))customElements.define('flatwhite-climate-card',FlatwhiteClimateCard);
+if(!customElements.get('flatwhite-climate-scale-card'))customElements.define('flatwhite-climate-scale-card',FlatwhiteClimateScaleCard);
+if(!customElements.get('flatwhite-climate-rings-card'))customElements.define('flatwhite-climate-rings-card',FlatwhiteClimateRingsCard);
+if(!customElements.get('flatwhite-climate-airing-card'))customElements.define('flatwhite-climate-airing-card',FlatwhiteClimateAiringCard);
+if(!customElements.get('flatwhite-climate-advisor-card'))customElements.define('flatwhite-climate-advisor-card',FlatwhiteClimateAdvisorCard);
+if(!customElements.get('flatwhite-climate-night-card'))customElements.define('flatwhite-climate-night-card',FlatwhiteClimateNightCard);
+if(!customElements.get('flatwhite-climate-heat-card'))customElements.define('flatwhite-climate-heat-card',FlatwhiteClimateHeatCard);
 if(!customElements.get('flatwhite-home-card'))customElements.define('flatwhite-home-card',FlatwhiteHomeCard);
 const registry=(window as any).customCards||((window as any).customCards=[]);
 if(!registry.some((c:any)=>c.type==='flatwhite-coffee-card'))registry.push({type:'flatwhite-coffee-card',name:'La Marzocco',description:'Micra, original Mini and Mini R. Real finishes and machine controls.',preview:true});
@@ -39,4 +53,6 @@ if(!registry.some((c:any)=>c.type==='flatwhite-energy-card'))registry.push({type
 if(!registry.some((c:any)=>c.type==='flatwhite-eink-card'))registry.push({type:'flatwhite-eink-card',name:'E-Ink canvas',description:'The photo on your BLOOMIN8 canvas, battery, next photo and sleep settings.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-weather-card'))registry.push({type:'flatwhite-weather-card',name:'Weather',description:'Now, the next hours and the week as temperature-range bars.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-humidity-card'))registry.push({type:'flatwhite-humidity-card',name:'Humidity',description:'Room humidity, target from outdoor temperature, speed and water for the humidifiers in one room.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-climate-card'))registry.push({type:'flatwhite-climate-card',name:'Climate',description:'Temperature, humidity and CO2 for each room from Meter Pro sensors.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-climate-scale-card'))registry.push({type:'flatwhite-climate-scale-card',name:'Climate (scale)',description:'Each room with temperature in large type, and CO2 and humidity as bars.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-home-card'))registry.push({type:'flatwhite-home-card',name:'Flatwhite Home',description:'A personal Home Assistant dashboard with rooms, lights, listening and coffee.',preview:false});

@@ -14,6 +14,8 @@ h2:not(.wordmark){font-size:24px;font-weight:650;letter-spacing:-.025em}
 .photo{width:auto;max-width:none;height:clamp(150px,46cqi,250px);max-height:none;min-height:0;justify-self:center}
 
 /* Settings button: hidden until the card is hovered or focused. Touch screens have no hover, so it stays visible there. */
-.settings{opacity:0;transition:opacity .25s ease}
+.settings{opacity:0}
+/* glass.css sets a shared .icon-button transition without opacity; this rule (more specific) keeps the fade. */
+.icon-button.settings{transition:opacity .3s ease,background-color .25s cubic-bezier(.2,.8,.2,1),color .25s,box-shadow .35s cubic-bezier(.2,.8,.2,1)}
 :host(:hover) .settings,:host(:focus-within) .settings,.settings:focus-visible{opacity:1}
 @media(hover:none){.settings{opacity:1}}

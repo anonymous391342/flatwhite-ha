@@ -123,16 +123,21 @@ export class FlatwhiteEinkCard extends HTMLElement {
     this.nodes.status = el('p', 'status');
     this.nodes.detail = el('p', 'detail');
     titles.append(this.nodes.name, this.nodes.status, this.nodes.detail);
-    top.append(titles, button('Canvas settings', 'mdi:dots-horizontal', () => this.sheet?.showModal(), 'icon-button settings'));
+    top.append(titles);
     this.nodes.next = el('button', 'next-button');
     (this.nodes.next as HTMLButtonElement).type = 'button';
     this.nodes.next.append(icon('mdi:skip-next'), el('span', '', 'Next photo'));
     this.nodes.next.addEventListener('click', () => void this.nextPhoto());
-    info.append(top, this.nodes.next);
+    // The wrapper animates in and out, so the photo gives up or gets back the space as the button appears.
+    const nextWrap = el('div', 'next-wrap');
+    nextWrap.append(this.nodes.next);
+    this.nodes.nextWrap = nextWrap;
+    info.append(top, nextWrap);
 
     // Battery: one dot and a label.
     const battery = el('footer', 'battery');
     battery.setAttribute('aria-label', 'Battery');
+    this.nodes.battery = battery;
     this.nodes.dot = el('span', 'dot');
     this.nodes.dot.setAttribute('aria-hidden', 'true');
     const indicator = el('span', 'indicator');
@@ -277,11 +282,16 @@ export class FlatwhiteEinkCard extends HTMLElement {
     n.fallback.hidden = !!picture;
 
     const features = Number(media?.attributes.supported_features || 0);
-    const next = n.next as HTMLButtonElement;
-    next.hidden = !(features & NEXT_TRACK);
-    next.disabled = !available || this.busy || !!this.advance;
+    // Next photo shows only while the canvas is awake and showing a photo, and hides while it changes to the next one.
+    const showNext = !!(features & NEXT_TRACK) && available && !asleep && !this.advance;
+    n.card.classList.toggle('has-next', showNext);
+    (n.next as HTMLButtonElement).disabled = !available || this.busy;
 
+    // The battery shows only when it is low (below 20%). Otherwise the card gives the space to the photo.
     const battery = numberOf(this.e('sensor', 'battery')?.state);
+    const low = Number.isFinite(battery) && battery < 20;
+    n.battery.hidden = !low;
+    n.card.classList.toggle('has-battery', low);
     n.dot.dataset.level = batteryLevel(battery);
     n.batteryLabel.title = Number.isFinite(battery) ? `Battery ${Math.round(battery)}%` : '';
 

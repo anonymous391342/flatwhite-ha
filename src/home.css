@@ -122,6 +122,8 @@ flatwhite-humidity-card { min-height: 420px; }
 .bento > .rooms-card { order: 2; }
 .bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 5; }
 .bento > flatwhite-eink-card, .bento > flatwhite-humidity-card { order: 4; } /* same number as coffee: they follow it in code order */
+/* Climate: between listening and coffee on the overview, so three cards share each row. */
+.bento > flatwhite-climate-card, .bento > flatwhite-climate-scale-card, .bento > flatwhite-climate-rings-card, .bento > flatwhite-climate-airing-card, .bento > flatwhite-climate-advisor-card, .bento > flatwhite-climate-night-card, .bento > flatwhite-climate-heat-card { order: 3; }
 .bento > .lights-section { order: 6; }
 .bento > flatwhite-dishwasher-card { order: 7; } .bento > flatwhite-tesla-card { order: 8; } .bento > flatwhite-vacuum-card { order: 9; }
 .bento > flatwhite-energy-card { order: 10; grid-column: 1 / -1; }
