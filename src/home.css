@@ -136,6 +136,7 @@ flatwhite-humidity-card { min-height: 420px; }
  * two-by-two otherwise (dishwasher + car, vacuum + printer), so no card is ever left alone on a row. */
 .bento > flatwhite-printer-card { order: 10; }
 .bento > flatwhite-washer-card { order: 8; }
+.bento > flatwhite-pet-card { order: 8; }
 .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 6; }
 @container (min-width: 1360px) { .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 3; } }
 .bento.room-page > flatwhite-printer-card { grid-column: span 6; }

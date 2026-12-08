@@ -50,16 +50,16 @@ describe('overviewOrder', () => {
 
 describe('default overview order', () => {
   test('is the order the overview always had: lights then network, vacuum then printer', () => {
-    expect(CARD_KEYS).toEqual(['weather', 'rooms', 'media', 'eink', 'coffee', 'humidity', 'climate', 'tv', 'lights', 'network', 'dishwasher', 'washer', 'tesla', 'vacuum', 'printer', 'camera', 'energy']);
+    expect(CARD_KEYS).toEqual(['weather', 'rooms', 'media', 'eink', 'coffee', 'humidity', 'climate', 'tv', 'lights', 'network', 'dishwasher', 'washer', 'pets', 'tesla', 'vacuum', 'printer', 'camera', 'energy']);
   });
   test("matches home.css's `.bento > … { order }` rules, ties broken by the order home.ts appends the cards", () => {
     const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
     const selector: Record<CardKey, string> = {
       weather: 'flatwhite-weather-card', rooms: '.rooms-card', coffee: 'flatwhite-coffee-card', media: '.media-card', lights: '.lights-section', tv: 'flatwhite-tv-card',
       dishwasher: 'flatwhite-dishwasher-card', tesla: 'flatwhite-tesla-card', vacuum: 'flatwhite-vacuum-card', printer: 'flatwhite-printer-card', network: 'flatwhite-network-card', energy: 'flatwhite-energy-card', camera: 'flatwhite-camera-card',
-      eink: 'flatwhite-eink-card', humidity: 'flatwhite-humidity-card', climate: 'flatwhite-climate-card', washer: 'flatwhite-washer-card',
+      eink: 'flatwhite-eink-card', humidity: 'flatwhite-humidity-card', climate: 'flatwhite-climate-card', washer: 'flatwhite-washer-card', pets: 'flatwhite-pet-card',
     };
-    const appended: CardKey[] = ['weather', 'rooms', 'eink', 'coffee', 'humidity', 'media', 'climate', 'lights', 'tv', 'dishwasher', 'washer', 'tesla', 'vacuum', 'printer', 'network', 'camera', 'energy'];
+    const appended: CardKey[] = ['weather', 'rooms', 'eink', 'coffee', 'humidity', 'media', 'climate', 'lights', 'tv', 'dishwasher', 'washer', 'pets', 'tesla', 'vacuum', 'printer', 'network', 'camera', 'energy'];
     const rank = (k: CardKey) => {
       const m = css.match(new RegExp(`(?:^|[\\s}])\\.bento > ${selector[k].replace('.', '\\.')}[^{]*\\{ order: (\\d+)`, 'm'));
       expect(m).not.toBeNull();

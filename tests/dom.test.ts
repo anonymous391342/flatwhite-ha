@@ -475,7 +475,7 @@ describe('bindPhoto', async () => {
     const img = document.createElement('img'), fallback = document.createElement('span');
     bindPhoto(img, '/p/car.webp', fallback);
     expect(img.hidden).toBe(false);
-    expect(img.getAttribute('src')).toBe('/p/car.webp');
+    expect(img.getAttribute('src')).toMatch(/^\/p\/car\.webp\?v=\d+$/);
     expect(img.style.aspectRatio).toMatch(/^2.5( \/ 1)?$/);
     expect(fallback.hidden).toBe(true);
     // Once it has loaded its own shape takes over: no inline leftovers anywhere.
