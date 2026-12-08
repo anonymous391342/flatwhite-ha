@@ -18,6 +18,12 @@ export function photo(file: string) {
   return `${base}/${file}`;
 }
 
+/** Changes on every page load, so a replaced photo shows on the next reload instead of the browser's cached copy. */
+const LOAD = Date.now();
+function fresh(url: string) {
+  return `${url}?v=${LOAD}`;
+}
+
 const probes = new Map<string, Promise<boolean>>();
 /** Width / height of each photo that loaded, remembered across visits so its box can be reserved before it loads. */
 const RATIOS_KEY = 'flatwhite-photo-ratios';
@@ -39,7 +45,7 @@ export function hasPhoto(url: string) {
       const img = new Image();
       img.onload = () => { if (img.naturalWidth && img.naturalHeight) rememberRatio(url, img.naturalWidth / img.naturalHeight); resolve(true); };
       img.onerror = () => resolve(false);
-      img.src = url;
+      img.src = fresh(url);
     });
     probes.set(url, probe);
   }
@@ -73,12 +79,12 @@ export function bindPhoto(img: HTMLImageElement, url: string, fallback?: HTMLEle
   const ratio = knownRatio(url);
   img.hidden = !ratio;
   if (fallback) fallback.hidden = !!ratio;
-  if (ratio) { reserveBox(img, ratio); img.src = url; }
+  if (ratio) { reserveBox(img, ratio); img.src = fresh(url); }
   void hasPhoto(url).then((ok) => {
     if (img.dataset.photo !== url) return;
     img.hidden = !ok;
     if (fallback) fallback.hidden = ok;
     if (!ok) { img.style.removeProperty('aspect-ratio'); img.removeAttribute('src'); }
-    else if (img.getAttribute('src') !== url) img.src = url;
+    else if (img.getAttribute('src') !== fresh(url)) img.src = fresh(url);
   });
 }

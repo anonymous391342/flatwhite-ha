@@ -141,6 +141,7 @@ and the cards pick them up. Transparent PNG or WebP cut-outs look best. Any file
 | `car.webp` | Tesla card |
 | `vacuum.webp` | Robot vacuum card (small, top right) |
 | `dishwasher.webp` | Dishwasher card |
+| `pet-<name>.webp`, e.g. `pet-joey.webp` | Pet card (one per pet, named after the pet or set with `photo:`) |
 | `printer.webp` | 3D printer card (shown when it isn't printing) |
 | `tv.webp` | TV card; also set `tv_screen` so the daily picture lands on its screen |
 | `homepod-mini.webp`, `sonos-one.webp`, `speaker.webp` | Speaker picker |
@@ -218,6 +219,9 @@ media:
 # car: { device: YOUR_HOME_ASSISTANT_DEVICE_ID }  # choose the initial car when you have several
 tesla: { prefix: my_model_3, name: Model 3 }     # entity prefix, e.g. sensor.my_model_3_battery_level
 vacuum: vacuum.my_robot
+pets:                           # Tractive trackers: one card per pet; room = the room page that shows it (the overview shows every pet)
+  - { prefix: living_room_joey, name: Joey, room: living_room, photo: pet-joey.webp }
+  - { prefix: living_room_judy, name: Judy, room: living_room }
 camera: { entity: camera.garden_hd_stream, prefix: garden }   # prefix: Tapo controls (switch.garden_privacy …); leave out for live view only
 printer: { prefix: p1s_01p00a000000000 }   # Bambu Lab entity prefix, e.g. sensor.p1s_…_print_status
 network:

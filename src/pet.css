@@ -1,0 +1,283 @@
+:host {
+  display: block;
+  height: 100%;
+  container-type: inline-size;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+ha-icon { --mdc-icon-size: 18px; }
+[hidden] { display: none !important; }
+h2, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+
+/*
+ * Portrait: name, a round photo, sleep, rest, weight and health tiles, and a bottom line with battery and activity.
+ * The map view replaces the photo and tiles with the map and where the tracker is.
+ * The tone class sets the battery colour: green, amber, red, or blue while charging.
+ */
+.pet {
+  --tone: var(--success);
+  /* 0 = crop closed, 1 = crop open. Set by the card's script, which animates it, so the slider and tiles stay in step. */
+  --open: 0;
+  height: 100%;
+  overflow: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  color: var(--fg);
+  border-radius: 34px;
+}
+.pet.tone-low { --tone: var(--warning); }
+.pet.tone-empty { --tone: var(--danger); }
+.pet.tone-charging { --tone: var(--water); }
+.pet.tone-unknown { --tone: var(--muted); }
+
+/* Header */
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-width: 0; }
+.who { min-width: 0; flex: 1; }
+.name { font-size: 24px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.actions { display: flex; gap: 6px; flex: none; margin-top: 2px; }
+.head-button {
+  flex: none; width: 34px; height: 34px;
+  display: grid; place-items: center; border: 0; border-radius: 50%;
+  color: var(--fg); background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
+}
+.head-button ha-icon { --mdc-icon-size: 18px; }
+.head-button[aria-pressed="true"] { background: var(--active); color: var(--active-fg); }
+.frame-toggle[aria-pressed="true"] { background: #2f7fe0; color: #fff; }
+.head-button.off { display: none; }
+
+/*
+ * Photo and map views share one grid cell, so the card's height never changes when they swap.
+ * The shown view fades in and rises a little; the other fades out and stops taking taps or being read.
+ */
+.stack { display: grid; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.group {
+  grid-area: 1 / 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 14px;
+  transition: opacity .45s ease, transform .45s cubic-bezier(.2, .8, .2, 1), visibility .45s;
+}
+.group.off { opacity: 0; transform: translateY(10px) scale(.98); visibility: hidden; pointer-events: none; }
+.photo-group { position: relative; }
+.map-group { align-items: stretch; }
+@media (prefers-reduced-motion: reduce) {
+  .group { transition: opacity .2s ease, visibility .2s; transform: none !important; }
+}
+
+/* Photo: a small circle. Framing lets you drag the picture and zoom in on the face. */
+.stage {
+  position: relative; z-index: 2;
+  display: grid; place-items: center; min-width: 0;
+  border: 0; padding: 0; margin: 0; background: none; color: inherit; cursor: pointer;
+}
+.stage:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 50%; }
+.frame {
+  position: relative; flex: none; width: min(40cqi, 150px); aspect-ratio: 1;
+  border-radius: 50%; overflow: hidden; background: var(--well);
+  box-shadow: 0 0 0 4px var(--well), 0 0 0 5px var(--rim-low), 0 14px 26px -14px var(--drop);
+  touch-action: none;
+}
+.pet.framing-mode .frame { cursor: grab; }
+.pet.framing-mode .frame:active { cursor: grabbing; }
+.photo { position: absolute; display: block; max-width: none; object-fit: cover; user-select: none; }
+.photo-fallback { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); opacity: .7; }
+.photo-fallback ha-icon { --mdc-icon-size: 56px; }
+.photo[hidden], .photo-fallback[hidden] { display: none; }
+/* While framing, a finger swipes across the photo to show it can be dragged. */
+.finger {
+  position: absolute; left: 50%; top: 50%; z-index: 2; pointer-events: none;
+  color: #fff; opacity: 0; transform: translate(-50%, -50%);
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .4));
+  transition: opacity .45s ease;
+}
+.finger ha-icon { --mdc-icon-size: 46px; display: block; }
+.pet.framing-mode .finger { opacity: .92; animation: swipe 1.8s ease-in-out infinite; }
+/* Once the photo has moved, the finger fades out half a second later, still swiping while it fades. */
+.pet.framing-mode .finger.moved { opacity: 0; transition: opacity .6s ease .5s; }
+@keyframes swipe {
+  0%, 100% { transform: translate(calc(-50% - 34px), -50%); }
+  50% { transform: translate(calc(-50% + 34px), -50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet.framing-mode .finger { animation: none; }
+}
+
+/* Framing tools, shown only while framing */
+/*
+ * Cropping: the zoom slider opens in the gap above the tiles, and the tiles and footer slide down
+ * under it. What slides past the bottom of the card fades out. The card's size never changes.
+ */
+.framing-wrap { position: relative; height: 0; margin-bottom: -14px; }
+.framing {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; flex-direction: column; gap: 8px;
+  /* Shows only what sits above the tiles' new position, minus the 8 px gap, so the gap never jumps. */
+  clip-path: inset(0 0 calc(var(--slider-h, 84px) - max(0px, var(--open) * (var(--slider-h, 84px) + 8px) - 8px)) 0);
+  pointer-events: none;
+  visibility: hidden;
+}
+.pet.framing-mode .framing { pointer-events: auto; }
+/* The tiles and footer sit one slider height plus an 8 px gap lower while open; the gap goes last. */
+.metrics, .foot {
+  transform: translateY(calc(var(--open) * (var(--slider-h, 84px) + 8px)));
+  /* Own layer, so moving the tiles during the crop animation doesn't repaint the card. */
+  will-change: transform;
+}
+/*
+ * The tiles fade out as they are pushed past their usual bottom edge. The fade sits in a fixed
+ * strip below the tiles, so it never changes during the animation; only the tiles move.
+ */
+.metrics-wrap {
+  --pad: calc(var(--slider-h, 84px) + 8px);
+  padding-bottom: var(--pad); margin-bottom: calc(-1 * var(--pad));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--pad)), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--pad)), transparent 100%);
+  pointer-events: none;
+}
+.metrics-wrap > .metrics { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .framing { transform: none; }
+  .metrics, .foot { transition: none; }
+}
+.framing-hint { font-size: 12px; color: var(--muted); text-align: center; }
+/* The slider is styled like a tile: icon on the left, label above the slider. */
+.zoom {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center;
+  width: 100%; padding: 11px 12px; border-radius: 20px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
+}
+.zoom > ha-icon { grid-row: 1 / span 2; --mdc-icon-size: 22px; color: var(--muted); }
+.zoom-label { font-size: 11.5px; color: var(--muted); }
+.zoom input[type=range] { --h: 24px; grid-column: 2; margin-top: 4px; }
+
+/* Tiles: sleep, rest, weight and health */
+.metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.metric {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto;
+  column-gap: 10px; align-items: center; min-width: 0;
+  padding: 11px 12px; border-radius: 20px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
+}
+.metric > ha-icon { grid-row: 1 / span 2; --mdc-icon-size: 22px; color: var(--muted); }
+.metric-label { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric-value { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.metric.warn .metric-value { color: var(--warning); }
+
+/* Bottom line: battery and activity, each with a coloured dot */
+.foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; font-size: 12.5px; color: var(--muted); }
+.foot-item { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.foot-item > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.foot-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.foot-dot[data-level="ok"] { background: var(--success); }
+.foot-dot[data-level="low"] { background: var(--warning); }
+.foot-dot[data-level="empty"] { background: var(--danger); }
+.foot-dot[data-level="charging"] { background: var(--water); }
+
+/* Map: OpenStreetMap tiles, a 3 × 3 block centred on the tracker, with a marker on its position */
+.map {
+  position: relative; flex: 1 1 auto; min-height: 0; width: 100%;
+  border-radius: 24px; overflow: hidden; background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--rim-low), 0 10px 26px -14px var(--drop);
+}
+.tiles { position: absolute; width: 768px; height: 768px; display: grid; grid-template-columns: repeat(3, 256px); grid-template-rows: repeat(3, 256px); }
+.tile { display: block; width: 256px; height: 256px; }
+/* Dark dashboard: the light street map is inverted and dimmed so it sits on the dark card. */
+.pet.dark .tile { filter: invert(.92) hue-rotate(180deg) brightness(.9); }
+.marker {
+  position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; transform: translate(-50%, -50%);
+  display: grid; place-items: center; border-radius: 50%;
+  color: #fff; background: #2f7fe0; border: 3px solid var(--raised);
+  box-shadow: 0 8px 18px -6px var(--drop);
+}
+.marker ha-icon { --mdc-icon-size: 20px; display: flex; width: 20px; height: 20px; }
+/* Map title: the zone or roaming status, over the top of the map. */
+.map-title {
+  position: absolute; top: 10px; left: 10px; z-index: 2;
+  padding: 5px 12px; border-radius: 999px; white-space: nowrap;
+  font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
+}
+/* Map battery: top right, with the same coloured dot as the footer. */
+.map-battery {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 12px; border-radius: 999px; white-space: nowrap;
+  font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--glass-strong);
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
+}
+/* Track: where the tracker has been while live tracking is on. The svg's origin is the map's centre, so the line is drawn in tile pixels from the tracker. */
+.track { position: absolute; left: 50%; top: 50%; width: 0; height: 0; overflow: visible; pointer-events: none; }
+.track-line {
+  fill: none; stroke: #2f7fe0; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+  opacity: .85;
+}
+/* One dot per reported fix, on top of the connecting line. */
+.track-dots { fill: none; stroke: #2f7fe0; stroke-width: 6; stroke-linecap: round; }
+/* Map buttons: Live Tracking bottom left (blue with white text while on), zoom in and out bottom right above the credit. */
+.map-btn {
+  position: absolute; z-index: 2;
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+  border: 0; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
+}
+.map-btn ha-icon { --mdc-icon-size: 18px; }
+.map-btn:disabled { opacity: .4; cursor: default; }
+/* Live Tracking and History sit side by side, bottom left. */
+.map-actions { position: absolute; left: 10px; bottom: 10px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.map-actions .map-btn { position: static; }
+.live-btn.on { background: #2f7fe0; color: #fff; }
+/* History: Off, 2H, 8H, 24H, styled like the Coffee card's steam selector. */
+.segmented.history {
+  display: inline-flex; align-items: center; border-radius: 999px; padding: 3px;
+  background: var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
+}
+.history > ha-icon { --mdc-icon-size: 16px; margin: 0 2px 0 8px; color: var(--muted); }
+.history .segment {
+  height: 28px; min-width: 0; padding: 0 9px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.history .segment + .segment { margin-left: 2px; }
+.history .segment.selected { background: #2f7fe0; color: #fff; }
+.zoom-ctrl {
+  position: absolute; right: 10px; bottom: 34px; z-index: 2;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.zoom-ctrl .map-btn {
+  position: static; width: 34px; height: 34px; padding: 0; justify-content: center;
+}
+/* GPS accuracy: a soft circle around the tracker, sized in pixels by the card. */
+.accuracy {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  border-radius: 50%; pointer-events: none;
+  background: color-mix(in srgb, var(--water) 18%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--water) 60%, transparent);
+}
+.credit {
+  position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 6px;
+  font-size: 10px; color: var(--fg); background: var(--glass-strong); text-decoration: none;
+}
+.no-position { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font-size: 13px; color: var(--muted); }
+
+/* Facts: shown with the map */
+.facts { display: grid; gap: 8px; min-width: 0; }
+.fact { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.fact ha-icon { --mdc-icon-size: 18px; color: var(--muted); flex: none; }
+.fact-label { flex: none; color: var(--muted); }
+.fact-value { margin-left: auto; min-width: 0; font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.error { font-size: 13px; color: var(--warn); }
+
+/* Narrow cards: one column of tiles. */
+@container (max-width: 260px) {
+  .metrics { grid-template-columns: minmax(0, 1fr); }
+}

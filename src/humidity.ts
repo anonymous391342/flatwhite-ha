@@ -12,6 +12,8 @@ export interface HumidityConfig {
   humidifiers: string[];
   /** Sensor holding the target humidity, written by the Anti-Condensation automation. */
   target?: string;
+  /** Input boolean that holds the humidifiers off while set, e.g. input_boolean.laundry_drying. */
+  hold?: string;
   /** Photo file name in the photos folder. Defaults to humidifier.webp. */
   photo?: string;
   /** Heading shown on the card. Defaults to "Humidity". */
@@ -28,6 +30,8 @@ const SPEED_RANK: Record<string, number> = { sleep: 1, medium: 2, high: 3 };
 const HISTORY_MINUTES = 30;
 const HISTORY_REFRESH_MS = 60_000;
 const TICK_MS = 30_000;
+/** Minimum gap between two mode switches, so rapid taps cannot send a stream of commands. */
+const SWITCH_DELAY_MS = 500;
 
 const valid = (s?: string) => !!s && s !== 'unknown' && s !== 'unavailable';
 const num = (s?: string) => (valid(s) ? Number(s) : NaN);
@@ -90,6 +94,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
   private sheet?: HTMLDialogElement;
   private sizeInput?: HTMLInputElement;
   private offsetInput?: HTMLInputElement;
+  private lastSwitch = 0;
 
   setConfig(config: HumidityConfig) {
     if (!config.sensor?.startsWith('sensor.')) throw new Error('Set the room humidity sensor (sensor.…).');
@@ -166,6 +171,36 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     const t = num(this.entity(this.config.target)?.state);
     return t > 0 ? t : NaN; // 0 is not a real target: treat it as no target
   }
+  /** True while the `hold` flag is on, e.g. laundry is drying in the room. */
+  private get held() {
+    return !!this.config.hold && this.entity(this.config.hold)?.state === 'on';
+  }
+  /** The unit's drying timer, e.g. timer.bedroom_humidifier_drying (six hours, set up in Home Assistant). */
+  private get dryingTimer() {
+    return (this.config.humidifiers[0] ?? '').replace(/^humidifier\./, 'timer.') + '_drying';
+  }
+  /** The device's own Quick Dry switch, e.g. switch.bedroom_humidifier_quickdry_mode. Turned on with drying, off when it ends. */
+  private get dryingSwitch() {
+    return (this.config.humidifiers[0] ?? '').replace(/^humidifier\./, 'switch.') + '_quickdry_mode';
+  }
+  /** Filter drying is running while the drying timer is active. */
+  private get filterDrying() {
+    return this.entity(this.dryingTimer)?.state === 'active';
+  }
+  /** Manual mode flag, e.g. input_boolean.bedroom_humidifier_manual: the card's speed buttons drive the unit. */
+  private get manualFlag() {
+    return (this.config.humidifiers[0] ?? '').replace(/^humidifier\./, 'input_boolean.') + '_manual';
+  }
+  private get manual() {
+    return this.entity(this.manualFlag)?.state === 'on';
+  }
+  /** When the drying run ends, from the timer's finishes_at attribute. */
+  private get dryingEnd(): number | undefined {
+    const t = this.entity(this.dryingTimer);
+    if (t?.state !== 'active') return undefined;
+    const end = Date.parse(String(t.attributes.finishes_at ?? ''));
+    return Number.isFinite(end) ? end : undefined;
+  }
   private get running() {
     return this.config.humidifiers.filter((id) => this.entity(id)?.state === 'on');
   }
@@ -239,6 +274,8 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     this.nodes.automatic.setAttribute('aria-pressed', 'true');
     this.nodes.autoSpeed = el('button', 'segment', '');
     this.nodes.autoSpeed.setAttribute('aria-pressed', 'false');
+    // Tapping Automatic cycles: Laundry Mode, then Filter drying, then back to Automatic.
+    this.nodes.automatic.addEventListener('click', () => void this.cycleAutomatic());
     // Locked without the disabled attribute, so the items keep their normal look.
     for (const b of [this.nodes.automatic, this.nodes.autoSpeed]) {
       (b as HTMLButtonElement).type = 'button';
@@ -340,37 +377,64 @@ export class FlatwhiteHumidityCard extends HTMLElement {
 
     // Countdown: only while running, only when more than 2 points short of the target.
     const gap = target - current;
-    const wantsTrend = online && on && Number.isFinite(gap) && gap > 2;
+    // Manual has no target, so there is no countdown to it either.
+    const wantsTrend = online && on && !this.manual && Number.isFinite(gap) && gap > 2;
     if (wantsTrend) this.refreshHistory();
     const eta = wantsTrend ? minutesToTarget(this.history, now, current, target) : undefined;
 
     // Without a target the card is only a controller, so the status says just On or Off.
     const hasTarget = Number.isFinite(target);
+    // The hold flag (laundry drying) keeps the humidifiers off, so say so while they are off.
+    const held = this.held;
+    const filter = this.filterDrying;
+    // During drying the tank is expected to be empty, so the refill reminder is not shown.
+    const refill = low.length > 0 && !filter;
     const status = !online
       ? 'Unavailable'
-      : low.length
+      : refill
         ? 'Refill water'
+        : filter
+          ? 'Quick Dry Mode'
+        : this.manual
+          ? 'Manual Mode'
+        : held && !on
+          ? 'Paused'
         : !hasTarget
           ? on ? 'On' : 'Off'
           : !on
-            ? gap < 0 ? 'Standby' : 'Off'
+            ? 'Standby'
             : gap < 0 ? 'Above target' : gap === 0 ? 'At target' : gap <= 2 ? 'Almost there' : 'Humidifying';
     let detail = '';
     if (!online) detail = 'Check the Home Assistant connection';
-    else if (low.length) detail = 'Fill the water tank to continue';
+    else if (refill) detail = 'Fill the water tank to continue';
+    else if (held && !on && !filter) detail = 'Held off while the laundry dries';
     else if (eta !== undefined) detail = `About ${Math.max(1, Math.round(eta))} min to ${target}%`;
     this.nodes.status.textContent = status;
     this.nodes.detail.textContent = detail;
 
-    this.nodes.value.textContent = Number.isFinite(current) ? String(current) : '—';
-    this.nodes.unit.textContent = Number.isFinite(current) ? '%' : '';
-    this.nodes.caption.textContent = hasTarget ? `Target humidity ${target}%` : 'Room humidity';
+    // Filter drying: the reading shows the time left instead of the humidity, and ends the run when it runs out.
+    const dryEnd = this.dryingEnd;
+    if (dryEnd !== undefined) {
+      const left = Math.max(0, Math.ceil((dryEnd - now) / 60_000));
+      this.nodes.value.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      this.nodes.unit.textContent = '';
+    } else {
+      this.nodes.value.textContent = Number.isFinite(current) ? String(current) : '—';
+      this.nodes.unit.textContent = Number.isFinite(current) ? '%' : '';
+    }
+    // In hold mode and in Manual the target is hidden, so the caption is empty.
+    this.nodes.caption.textContent =
+      dryEnd !== undefined ? 'Drying time left' : (held && !on) || this.manual ? '' : hasTarget ? `Target humidity ${target}%` : 'Room humidity';
 
     // Above target the humidifiers are meant to stay off, so the speed buttons are locked.
-    const aboveTarget = hasTarget && gap < 0;
+    // Filter drying runs with Manual switched on, but it is shown as Filter drying, not Manual.
+    // In Manual the speed buttons drive the unit, so the target lock does not apply.
+    const manual = this.manual && !filter;
+    const aboveTarget = hasTarget && gap < 0 && !manual;
     const busy = !online || this.pending;
     const power = this.nodes.power as HTMLButtonElement;
-    power.disabled = busy || !this.config.humidifiers.length;
+    // While the hold is on the humidifiers stay off, so the power button is inactive.
+    power.disabled = busy || !this.config.humidifiers.length || (held && !on);
     power.setAttribute('aria-label', on ? 'Turn humidifiers off' : 'Turn humidifiers on');
     power.title = on ? 'Turn humidifiers off' : 'Turn humidifiers on';
     power.setAttribute('aria-pressed', String(on));
@@ -384,20 +448,33 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     }
     // With a target: the cruise control item (selected) and the speed the automation has set.
     this.nodes.automatic.style.display = hasTarget ? '' : 'none';
-    // While the automation has the humidifiers off, the item reads Monitoring instead of Automatic.
-    this.nodes.automatic.textContent = hasTarget && !on ? 'Monitoring' : 'Automatic';
-    this.nodes.autoSpeed.style.display = hasTarget ? '' : 'none';
+    // While the automation has the humidifiers off, the item reads Monitoring; Laundry Mode and Filter drying show their state.
+    this.nodes.automatic.textContent = !hasTarget
+      ? 'Automatic'
+      : manual
+        ? 'Manual'
+        : filter
+          ? 'Filter drying'
+          : held
+            ? 'Laundry Mode'
+            : on ? 'Automatic' : 'Monitoring';
+    this.nodes.automatic.setAttribute('aria-disabled', String(busy));
+    this.nodes.automatic.setAttribute('aria-pressed', String(held || filter || manual));
+    // The speed buttons show without a target, and with a target only in Manual.
+    this.nodes.autoSpeed.style.display = hasTarget && !manual ? '' : 'none';
     this.nodes.autoSpeed.textContent = SPEED_LABELS[speed] ?? 'On';
-    for (const b of this.speeds) b.style.display = hasTarget ? 'none' : '';
+    for (const b of this.speeds) b.style.display = hasTarget && !manual ? 'none' : '';
 
     const waterState = !this.waterKnown ? 'Unavailable' : low.length ? 'Refill needed' : 'OK';
     this.mark('water', low.length ? 'refill' : this.waterKnown ? 'ready' : 'inactive', `Water: ${waterState}`);
+    // Hidden while drying, but it keeps its space so the card does not change size.
+    this.nodes.waterIndicator.style.visibility = filter ? 'hidden' : '';
 
     this.nodes.error.textContent = this.error;
     this.nodes.error.hidden = !this.error;
 
-    // Re-render every 30 s while running so the countdown stays current.
-    if (online && on && this.isConnected) {
+    // Re-render every 30 s while running or drying so the countdown stays current.
+    if (online && (on || dryEnd !== undefined) && this.isConnected) {
       if (!this.timer) this.timer = setInterval(() => this.update(), TICK_MS);
     } else if (this.timer) {
       clearInterval(this.timer);
@@ -461,9 +538,59 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     );
   }
 
+  /** Lets one mode switch through every SWITCH_DELAY_MS; taps inside that gap are ignored. */
+  private gate() {
+    const now = Date.now();
+    if (now - this.lastSwitch < SWITCH_DELAY_MS) return false;
+    this.lastSwitch = now;
+    return true;
+  }
+
+  /**
+   * Automatic → Laundry Mode (hold on) → Filter drying (Manual on, unit on at high, drying timer on) → Manual → Automatic.
+   * Only on cards with a `hold`.
+   */
+  private async cycleAutomatic() {
+    if (!connected(this.data) || this.pending || !this.config.hold || !this.gate()) return;
+    const hold = this.config.hold;
+    const timer = this.dryingTimer;
+    const flag = this.manualFlag;
+    const manual = this.manual;
+    const laundry = this.held;
+    const filter = this.filterDrying;
+    await this.perform(async () => {
+      if (filter) {
+        // Filter drying → Manual: the timer stops, Manual (already on) stays. Manual always starts on Sleep.
+        const running = this.running.length > 0;
+        await this.data!.callService('timer', 'cancel', { entity_id: timer });
+        await this.data!.callService('switch', 'turn_off', { entity_id: this.dryingSwitch });
+        if (!running) return;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return this.data!.callService('humidifier', 'set_mode', { entity_id: this.config.humidifiers, mode: 'sleep' });
+      }
+      if (manual) return this.data!.callService('input_boolean', 'turn_off', { entity_id: flag }); // Manual → Automatic
+      if (laundry) {
+        // Laundry Mode → Filter drying. The timer starts first, so the card goes straight to Filter drying
+        // and never shows Manual in between. Then Manual goes on and the hold comes off, so the automation
+        // cannot switch the unit off. The unit must be on before its fan is set, and the device needs a short pause.
+        await this.data!.callService('timer', 'start', { entity_id: timer });
+        await this.data!.callService('input_boolean', 'turn_on', { entity_id: flag });
+        await this.data!.callService('input_boolean', 'turn_off', { entity_id: hold });
+        await this.data!.callService('humidifier', 'turn_on', { entity_id: this.config.humidifiers });
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        // The device's own Quick Dry switches go on, then the unit is switched to High.
+        await this.data!.callService('switch', 'turn_on', { entity_id: this.dryingSwitch });
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return this.data!.callService('humidifier', 'set_mode', { entity_id: this.config.humidifiers, mode: 'high' });
+      }
+      return this.data!.callService('input_boolean', 'turn_on', { entity_id: hold }); // Automatic → Laundry Mode
+    });
+  }
+
   private async setSpeed(value: string) {
     if (!connected(this.data)) return;
-    if (Number.isFinite(this.target) && num(this.entity(this.config.sensor)?.state) > this.target) return; // above target: speed is locked
+    if (!this.manual && Number.isFinite(this.target) && num(this.entity(this.config.sensor)?.state) > this.target) return; // above target: speed is locked
+    if (!this.gate()) return;
     const ids = this.config.humidifiers;
     await this.perform(async () => {
       if (value === 'off') return this.data!.callService('humidifier', 'turn_off', { entity_id: ids });

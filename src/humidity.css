@@ -3,11 +3,11 @@
 .dot[data-state=refill] { background: var(--refill); }
 .dot[data-state=running] { background: var(--info); }
 
-.signature.light, .glass.light { --info: #2d6bcc; --on-blue: #2d6bcc; --info-fg: #ffffff; --refill: #c62828; }
-.signature.dark, .glass.dark { --info: #8dbcf0; --on-blue: #2f6fc0; --info-fg: #ffffff; --refill: #ff4d4d; }
+.signature.light, .glass.light { --info: #2d6bcc; --on-blue: #2d6bcc; --blue-glow: rgba(45, 107, 204, .5); --info-fg: #ffffff; --refill: #c62828; }
+.signature.dark, .glass.dark { --info: #8dbcf0; --on-blue: #2f6fc0; --blue-glow: rgba(141, 188, 240, .45); --info-fg: #ffffff; --refill: #ff4d4d; }
 
-/* Power button when the humidifiers are on: blue, not the coffee card's dark fill. */
-.power.on { background: var(--on-blue); color: var(--info-fg); }
+/* Power button when the humidifiers are on: blue fill and a blue glow, not the coffee card's dark fill or the shared warm glow. */
+.power.on { background: var(--on-blue); color: var(--info-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 8px 22px -8px var(--blue-glow); }
 
 .speeds .segment { font-size: 12px; min-width: 0; padding: 0 9px; }
 /* The water indicator sits on the right. */

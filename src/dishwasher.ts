@@ -2,7 +2,7 @@ import { el, icon, button, connected, emitError, loadPrefs, savePrefs, setChildr
 import css from './dishwasher.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
-import { MIELE_STATE, STATE, RUNNING, num, clamp, parseDate, dotCss, textField } from './miele';
+import { MIELE_STATE, STATE, RUNNING, num, clamp, parseDate, titleCase, dotCss, textField } from './miele';
 
 /**
  * Dishwasher card for Home Connect (Bosch / Siemens / Neff) and Miele@home dishwashers:
@@ -69,6 +69,8 @@ interface Snapshot {
   controls: boolean; // false = status only, hide programs, options and start/stop
   /** A short rinse run that leaves the machine empty, so there is nothing to unload. */
   rinseOnly?: boolean;
+  /** Current programme phase, e.g. "drying". Miele only, empty when idle or unknown. */
+  phase?: string;
 }
 
 function homeConnect(get: Get, p: string): Snapshot {
@@ -103,8 +105,11 @@ function miele(get: Get, p: string): Snapshot {
   const elapsed = num(get(`sensor.${p}_elapsed_time`)?.state);
   const hasTimes = Number.isFinite(remaining) && Number.isFinite(elapsed) && elapsed + remaining > 0;
   const door = get(`binary_sensor.${p}_door`);
+  const phaseRaw = get(`sensor.${p}_programme_phase`)?.state ?? '';
+  const phase = running && phaseRaw !== 'unknown' && phaseRaw !== 'no_program' ? phaseRaw : '';
   return {
     op,
+    phase,
     programs: [],
     selected: '',
     active: running ? program : '',
@@ -388,7 +393,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     n.maker.hidden = !maker;
     n.card.dataset.state = s.op;
     setText(n.status, [
-      STATE[s.op] ?? (s.op === 'unavailable' ? 'Unavailable' : s.op),
+      running && s.phase ? titleCase(s.phase) : STATE[s.op] ?? (s.op === 'unavailable' ? 'Unavailable' : s.op),
       running && s.active ? programName(s.active) : '',
     ].filter(Boolean).join(' · '));
 

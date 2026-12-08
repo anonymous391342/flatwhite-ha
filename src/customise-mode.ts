@@ -192,7 +192,7 @@ export function placementEdit(card: ApplianceKey, room: string, found: string): 
 const CARD_NAMES: Record<CardKey, string> = {
   weather: 'Weather', rooms: 'Rooms', media: 'Listening', coffee: 'Coffee', tv: 'TV', lights: 'Lights', dishwasher: 'Dishwasher',
   tesla: 'Car', vacuum: 'Robot vacuum', printer: '3D printer', network: 'Network', energy: 'Energy', camera: 'Camera',
-  eink: 'E-ink canvas', humidity: 'Humidity', climate: 'Climate', washer: 'Washing machine',
+  eink: 'E-ink canvas', humidity: 'Humidity', climate: 'Climate', washer: 'Washing machine', pets: 'Pets',
 };
 
 /**
@@ -210,10 +210,12 @@ function editCards(main: HTMLElement, view: CustomiseView) {
 
   const cards = [...bento.querySelectorAll<HTMLElement>(':scope > [data-card]')].sort((a, b) => Number(a.style.order) - Number(b.style.order));
   const shown = cards.map(c => c.dataset.card as CardKey);
+  // A humidity card per humidifier shares one overview slot, so the order works on each card type once.
+  const keys = [...new Set(shown)];
   const hidden = new Set(view.overviewHidden);
-  const reorder = (keys: CardKey[], focus?: string) => view.edit([orderEdit('overviewOrder', overviewMoveOrder(view.overviewOrder, keys), CARD_KEYS)], focus);
-  const boxes = cards.map((card, at) => {
-    const key = shown[at], name = CARD_NAMES[key], isHidden = hidden.has(key);
+  const reorder = (order: CardKey[], focus?: string) => view.edit([orderEdit('overviewOrder', overviewMoveOrder(view.overviewOrder, order), CARD_KEYS)], focus);
+  const boxes = cards.map((card, index) => {
+    const key = shown[index], at = keys.indexOf(key), name = CARD_NAMES[key], isHidden = hidden.has(key);
     const sel = `.card-edit[data-id="${key}"]`;
     const box = el('div', 'card-edit');
     box.dataset.id = key;
@@ -226,9 +228,9 @@ function editCards(main: HTMLElement, view: CustomiseView) {
     grip.setAttribute('aria-hidden', 'true');
     grip.append(icon('mdi:drag'));
     const move = (to: number, cls: 'earlier' | 'later', glyph: string) => {
-      const again = cls === 'earlier' ? to > 0 : to < shown.length - 1;
-      const b = button(`Move ${name} ${cls}`, glyph, () => reorder(moveItem(shown, at, to), `${sel} .card-move.${again ? cls : cls === 'earlier' ? 'later' : 'earlier'}`), `card-tool card-move ${cls}`);
-      b.disabled = to < 0 || to >= shown.length;
+      const again = cls === 'earlier' ? to > 0 : to < keys.length - 1;
+      const b = button(`Move ${name} ${cls}`, glyph, () => reorder(moveItem(keys, at, to), `${sel} .card-move.${again ? cls : cls === 'earlier' ? 'later' : 'earlier'}`), `card-tool card-move ${cls}`);
+      b.disabled = to < 0 || to >= keys.length;
       return b;
     };
     const eye = button(`${isHidden ? 'Show' : 'Hide'} ${name} on the overview`, isHidden ? 'mdi:eye-off-outline' : 'mdi:eye-outline',
@@ -243,7 +245,8 @@ function editCards(main: HTMLElement, view: CustomiseView) {
     return box;
   });
   layer.append(...boxes);
-  if (boxes.length > 1) dragReorder(layer, boxes, ids => reorder(ids as CardKey[]));
+  // Dropping one humidity card lists its id twice; the first occurrence keeps its place in the order.
+  if (boxes.length > 1) dragReorder(layer, boxes, ids => reorder([...new Set(ids)] as CardKey[]));
 
   const left = new Set(view.hiddenEntities);
   for (const item of bento.querySelectorAll<HTMLElement>('.light-tile[data-entity], .speaker[data-entity]')) {
