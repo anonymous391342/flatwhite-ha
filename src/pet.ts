@@ -618,7 +618,13 @@ export class FlatwhitePetCard extends HTMLElement {
     // The slider's height, so the tiles can slide down by exactly that much (see .metrics in pet.css).
     n.card.style.setProperty('--slider-h', `${n.framing.offsetHeight}px`);
     this.applyFrame();
-    setAttr(n.mapIcon, 'icon', this.showMap ? 'mdi:image-outline' : 'mdi:map-marker-outline');
+    // The icon fades to its new glyph when the view changes, not on every update.
+    const nextIcon = this.showMap ? 'mdi:image-outline' : 'mdi:map-marker-outline';
+    if (n.mapIcon.getAttribute('icon') !== nextIcon) {
+      setAttr(n.mapIcon, 'icon', nextIcon);
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) n.mapIcon.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
+    }
+    n.mapToggle.setAttribute('aria-pressed', String(this.showMap));
     n.mapToggle.setAttribute('aria-label', this.showMap ? 'Show photo' : 'Show map');
     n.mapToggle.title = this.showMap ? 'Show photo' : 'Show map';
 

@@ -170,6 +170,9 @@
   box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low);
 }
 @media (hover: hover) { .round:hover:not(:disabled), .power:hover:not(:disabled), .icon-button:hover:not(:disabled) { background: var(--well-hover); } }
+/* Round buttons: centre the icon in both directions, with no padding or line height pushing it off-centre. */
+.icon-button, .power { display: grid; place-items: center; padding: 0; line-height: 0; }
+.icon-button ha-icon, .power ha-icon { display: block; }
 .power.active, .power.on {
   background: var(--active); color: var(--active-fg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 8px 22px -8px var(--glow);

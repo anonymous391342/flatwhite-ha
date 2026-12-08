@@ -6,6 +6,9 @@
 .signature.light, .glass.light { --info: #2d6bcc; --on-blue: #2d6bcc; --blue-glow: rgba(45, 107, 204, .5); --info-fg: #ffffff; --refill: #c62828; }
 .signature.dark, .glass.dark { --info: #8dbcf0; --on-blue: #2f6fc0; --blue-glow: rgba(141, 188, 240, .45); --info-fg: #ffffff; --refill: #ff4d4d; }
 
+/* Appearance settings: no blur behind the sheet, and only a light dim, so the card and its photo stay readable while you adjust them. */
+dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
+
 /* Power button when the humidifiers are on: blue fill and a blue glow, not the coffee card's dark fill or the shared warm glow. */
 .power.on { background: var(--on-blue); color: var(--info-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 8px 22px -8px var(--blue-glow); }
 

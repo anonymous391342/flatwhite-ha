@@ -27,9 +27,9 @@ ul { padding: 0; list-style: none; }
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 20px;
+  padding: 22px;
   color: var(--fg);
-  border-radius: 34px;
+  border-radius: 28px;
 }
 .pet.tone-low { --tone: var(--warning); }
 .pet.tone-empty { --tone: var(--danger); }
@@ -43,14 +43,17 @@ ul { padding: 0; list-style: none; }
 .sub { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
 .actions { display: flex; gap: 6px; flex: none; margin-top: 2px; }
 .head-button {
-  flex: none; width: 34px; height: 34px;
+  flex: none; width: 38px; height: 38px;
   display: grid; place-items: center; border: 0; border-radius: 50%;
   color: var(--fg); background: var(--well);
   box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low);
 }
-.head-button ha-icon { --mdc-icon-size: 18px; }
+.head-button { padding: 0; line-height: 0; }
+.head-button ha-icon { --mdc-icon-size: 19px; display: block; }
+/* The button fades between its plain and active colours when the view changes. */
+.head-button { transition: background-color .3s ease, color .3s ease; }
 .head-button[aria-pressed="true"] { background: var(--active); color: var(--active-fg); }
-.frame-toggle[aria-pressed="true"] { background: #2f7fe0; color: #fff; }
+.frame-toggle[aria-pressed="true"], .map-toggle[aria-pressed="true"] { background: #2f7fe0; color: #fff; }
 .head-button.off { display: none; }
 
 /*
