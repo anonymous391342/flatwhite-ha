@@ -466,7 +466,8 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 /* ---------- Live activities ---------- */
 /* A scrolling row clips at its padding edge, shadows included: the padding is as deep as the capsule's drop shadow
  * (30px below, 16px to the sides), and the negative margins keep the capsules exactly where they were. */
-.activities { display: flex; gap: 10px; margin: -10px -14px 4px; overflow-x: auto; padding: 6px 18px 32px; scrollbar-width: none; }
+/* Room for the pills' glow: the scroller clips everything outside it, so it gets padding, and negative margins keep the layout where it was. */
+.activities { display: flex; gap: 10px; margin: -48px -14px -12px -44px; overflow-x: auto; padding: 44px 18px 48px 48px; scrollbar-width: none; }
 .activities::-webkit-scrollbar { display: none; }
 .activity {
   position: relative; isolation: isolate; flex: none; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px;
@@ -481,10 +482,16 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .activity-text { display: grid; min-width: 0; }
 .activity-title { font-size: 15px; font-weight: 650; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .activity-detail { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The vacuum prep pill has long room names, so it gets more width than the other pills. */
+.activity[data-key="vacuum-prep"] .activity-main { max-width: 430px; }
+/* Pills that need an answer breathe: a glow behind the pill, drawn as an outer shadow so it sits under the glass. */
+.activity.attention { animation: pill-breathe 2.4s ease-in-out infinite; }
+@keyframes pill-breathe { 0%, 100% { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-soft), 0 2px 4px -1px var(--contact), 0 14px 30px -14px var(--drop), 0 0 8px 1px color-mix(in srgb, var(--tone) 28%, transparent); } 50% { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-soft), 0 2px 4px -1px var(--contact), 0 14px 30px -14px var(--drop), 0 0 17px 5px color-mix(in srgb, var(--tone) 62%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .activity.attention { animation: none; box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-soft), 0 2px 4px -1px var(--contact), 0 14px 30px -14px var(--drop), 0 0 12px 3px color-mix(in srgb, var(--tone) 45%, transparent); } }
 .activity-control { -webkit-appearance: none; appearance: none; width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--well); color: var(--fg); box-shadow: inset 0 0 0 1px var(--rim-low); margin-right: 2px; }
 @media (hover: hover) { .activity-control:hover { background: var(--well-hover); } }
 .tone-amber { --tone: #ff9f0a; } .tone-blue { --tone: #0a84ff; } .tone-teal { --tone: #30b0c7; } .tone-green { --tone: #30d158; }
-.tone-red { --tone: #ff453a; } .tone-indigo { --tone: #5e5ce6; } .tone-crema { --tone: #b9814a; } .tone-media { --tone: rgba(0, 0, 0, .3); }
+.tone-purple { --tone: #8e44d4; } .tone-red { --tone: #ff453a; } .tone-indigo { --tone: #5e5ce6; } .tone-crema { --tone: #b9814a; } .tone-media { --tone: rgba(0, 0, 0, .3); }
 
 /* ---------- Rooms overview ---------- */
 .rooms-card { border-radius: 34px; padding: 22px 16px 14px 22px; display: flex; flex-direction: column; min-width: 0; }
