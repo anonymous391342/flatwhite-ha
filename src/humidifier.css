@@ -1,4 +1,4 @@
-/* Humidity card. Only what differs from the coffee card; the layout, photo and theme tokens come from coffee.css. */
+/* Humidifier card. Only what differs from the coffee card; the layout, photo and theme tokens come from coffee.css. */
 .dot[data-state=ready] { background: var(--success); }
 .dot[data-state=refill] { background: var(--refill); }
 .dot[data-state=running] { background: var(--info); }

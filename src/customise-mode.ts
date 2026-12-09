@@ -194,7 +194,7 @@ export function placementEdit(card: ApplianceKey, room: string, found: string): 
 const CARD_NAMES: Record<CardKey, string> = {
   weather: 'Weather', rooms: 'Rooms', media: 'Listening', coffee: 'Coffee', tv: 'TV', lights: 'Lights', climate: 'Climate', dishwasher: 'Dishwasher',
   tesla: 'Car', vacuum: 'Robot vacuum', printer: '3D printer', network: 'Network', energy: 'Energy', camera: 'Camera',
-  eink: 'E-ink canvas', humidity: 'Humidity', washer: 'Washing machine', pets: 'Pets',
+  eink: 'E-ink canvas', humidifier: 'Humidifier', purifier: 'Air purifier', washer: 'Washing machine', pets: 'Pets',
 };
 
 /**
@@ -212,7 +212,7 @@ function editCards(main: HTMLElement, view: CustomiseView) {
 
   const cards = [...bento.querySelectorAll<HTMLElement>(':scope > [data-card]')].sort((a, b) => Number(a.style.order) - Number(b.style.order));
   const shown = cards.map(c => c.dataset.card as CardKey);
-  // A humidity card per humidifier shares one overview slot, so the order works on each card type once.
+  // A humidifier card per room shares one overview slot, so the order works on each card type once.
   const keys = [...new Set(shown)];
   const hidden = new Set(view.overviewHidden);
   const reorder = (order: CardKey[], focus?: string) => view.edit([orderEdit('overviewOrder', overviewMoveOrder(view.overviewOrder, order), CARD_KEYS)], focus);
@@ -248,7 +248,7 @@ function editCards(main: HTMLElement, view: CustomiseView) {
     return box;
   });
   layer.append(...boxes);
-  // Dropping one humidity card lists its id twice; the first occurrence keeps its place in the order.
+  // Dropping one humidifier card lists its id twice; the first occurrence keeps its place in the order.
   if (boxes.length > 1) dragReorder(layer, boxes, ids => reorder([...new Set(ids)] as CardKey[]));
 
   const left = new Set(view.hiddenEntities);

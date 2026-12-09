@@ -1,13 +1,13 @@
 // Applies the user's `customise` settings (from the in-card Customise mode) to the resolved config. Pure.
-export type CardKey = 'weather' | 'rooms' | 'media' | 'coffee' | 'tv' | 'lights' | 'dishwasher' | 'tesla' | 'vacuum' | 'printer' | 'network' | 'energy' | 'camera' | 'eink' | 'humidity' | 'climate' | 'washer' | 'pets';
+export type CardKey = 'weather' | 'rooms' | 'media' | 'coffee' | 'tv' | 'lights' | 'dishwasher' | 'tesla' | 'vacuum' | 'printer' | 'network' | 'energy' | 'camera' | 'eink' | 'humidifier' | 'purifier' | 'climate' | 'washer' | 'pets';
 /**
  * The overview's default order: exactly what home.css's `.bento > … { order }` rules give (network shares 6 with
  * the lights, the printer 9 with the vacuum and the camera 10 with electricity; ties go by the order home.ts appends them). With no saved order the
  * CSS lays the overview out; this list only numbers the cards once an order is saved or while customising.
  */
-export const CARD_KEYS: CardKey[] = ['weather', 'rooms', 'media', 'eink', 'coffee', 'humidity', 'climate', 'tv', 'lights', 'network', 'dishwasher', 'washer', 'pets', 'tesla', 'vacuum', 'printer', 'camera', 'energy'];
+export const CARD_KEYS: CardKey[] = ['weather', 'rooms', 'media', 'eink', 'coffee', 'humidifier', 'purifier', 'climate', 'tv', 'lights', 'network', 'dishwasher', 'washer', 'pets', 'tesla', 'vacuum', 'printer', 'camera', 'energy'];
 /** The cards `placement:` can put on a room page. */
-export type ApplianceKey = Exclude<CardKey, 'weather' | 'rooms' | 'media' | 'lights' | 'eink' | 'humidity' | 'climate' | 'washer' | 'pets'>;
+export type ApplianceKey = Exclude<CardKey, 'weather' | 'rooms' | 'media' | 'lights' | 'eink' | 'humidifier' | 'purifier' | 'climate' | 'washer' | 'pets'>;
 export const APPLIANCE_KEYS: ApplianceKey[] = ['coffee', 'tv', 'dishwasher', 'tesla', 'vacuum', 'printer', 'network', 'energy', 'camera'];
 
 export type CustomiseConfig = {
@@ -16,6 +16,13 @@ export type CustomiseConfig = {
   hidden_entities?: string[];
 };
 export type Room = { id: string; name: string; icon: string };
+
+/**
+ * The card keys a saved `customise.overview` may still use from before a card was renamed, and their names now.
+ * Read through `cardKey`, so an order or hidden list saved with the old name keeps working.
+ */
+const RENAMED_KEYS: Record<string, CardKey> = { humidity: 'humidifier' };
+const cardKey = (k: string) => RENAMED_KEYS[k] ?? (k as CardKey);
 
 export function customiseRooms(rooms: Room[], c?: CustomiseConfig): { all: Room[]; visible: Room[] } {
   const r = c?.rooms;
@@ -29,7 +36,7 @@ export function customiseRooms(rooms: Room[], c?: CustomiseConfig): { all: Room[
 }
 
 export function overviewOrder(c?: CustomiseConfig): Record<CardKey, number> {
-  const listed = (c?.overview?.order ?? []).filter((k, i, a) => CARD_KEYS.includes(k) && a.indexOf(k) === i);
+  const listed = (c?.overview?.order ?? []).map(cardKey).filter((k, i, a) => CARD_KEYS.includes(k) && a.indexOf(k) === i);
   const seq = [...listed, ...CARD_KEYS.filter(k => !listed.includes(k))];
   return Object.fromEntries(seq.map((k, i) => [k, i])) as Record<CardKey, number>;
 }
@@ -41,7 +48,7 @@ export function isDefaultOverviewOrder(c?: CustomiseConfig): boolean {
 }
 
 export function overviewHidden(c?: CustomiseConfig): Set<CardKey> {
-  return new Set((c?.overview?.hidden ?? []).filter(k => CARD_KEYS.includes(k)));
+  return new Set((c?.overview?.hidden ?? []).map(cardKey).filter(k => CARD_KEYS.includes(k)));
 }
 
 export function withoutHidden<T extends { entity: string }>(items: T[], c?: CustomiseConfig): T[] {
@@ -85,6 +92,9 @@ function toggle<T>(list: T[] | undefined, id: T, on: boolean): T[] {
 // Returns a new card config with the edits applied. Never mutates `card` or unrelated settings.
 export function applyEdits(card: Record<string, any>, edits: Edit[]): Record<string, any> {
   const c: CustomiseConfig = structuredClone(card.customise ?? {});
+  // Saved with a card's old name: written back under its new one, so hiding or showing it again finds it.
+  const renamed = (list?: CardKey[]) => list && [...new Set(list.map(cardKey))];
+  if (c.overview) c.overview = { ...c.overview, ...(c.overview.order && { order: renamed(c.overview.order) }), ...(c.overview.hidden && { hidden: renamed(c.overview.hidden) }) };
   const placement: Record<string, string> = { ...(card.placement ?? {}) };
   const out: Record<string, any> = { ...card };
   for (const e of edits) {

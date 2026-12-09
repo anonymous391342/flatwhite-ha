@@ -61,6 +61,7 @@ Flatwhite is the opposite trade:
 - **Listening**: speaker picker with product photos, artwork, transport and volume.
 - **TV**: power, volume, favourite apps and sources, with a daily illustration on its screen.
 - **Coffee**: La Marzocco Linea Micra / Mini / Mini R: power, temperature, steam and boilers.
+- **Air purifier**: Blueair Blue Signature (Blueair integration): PM2.5 in large type with the band it falls in (Good → Very poor), PM1, PM10 and tVOC beside it, Night / Manual / Automatic, five fan speeds (Sleep to Turbo) shown in Manual, a lock button for the device's own buttons, and a filter dot with the months left on hover. Before the purifier is in Home Assistant the card shows sample readings you can click through, and switches to the real ones by itself once its `fan.…` entity appears.
 
 **Appliances**
 - **Dishwasher** (Home Connect): progress ring, finish time, programs, options and salt / rinse aid refill warnings when the corresponding Home Connect event sensors are available.
@@ -146,6 +147,7 @@ and the cards pick them up. Transparent PNG or WebP cut-outs look best. Any file
 | `tv.webp` | TV card; also set `tv_screen` so the daily picture lands on its screen |
 | `homepod-mini.webp`, `sonos-one.webp`, `speaker.webp` | Speaker picker |
 | `coffee-<model>-<finish>.webp` | Coffee card, e.g. `coffee-micra-cream.webp` (models `micra`, `mini`, `mini-r`) |
+| `blue-air-signature-large.webp`, `air-purifier.webp` | Air purifier card (the first one found is used; without either it shows an icon) |
 | `wordmark-<model>.svg`, `la-marzocco.svg` | Optional logos on the coffee card (used as masks, so any single-colour SVG works) |
 
 **Photos by model.** Speakers, screens and lights also look for a photo of their own model, named after the maker (the first word of the manufacturer in Home Assistant's device page) and the model, lower case with dashes. A model's photo wins over the generic one above; without either the tile keeps its icon.
@@ -216,6 +218,10 @@ name: Alex                      # greeting; defaults to your HA user's first nam
 weather: weather.forecast_home
 coffee:
   entity: switch.my_linea_micra   # the machine's main switch
+purifier:                       # Blueair; a list works too, one per purifier
+  fan: fan.blue_signature       # everything else is derived: sensor.blue_signature_pm2_5, _filter_life, switch.…_child_lock (the lock button)
+  room: living_room             # the room page that shows it (the overview always does)
+  # demo: true                  # keep the sample readings even once the device is there
 rooms:                          # ids are your area ids, so lights it finds land in the right room
   - { id: living_room, name: Living room, icon: mdi:sofa-outline }
   - { id: kitchen, name: Kitchen, icon: mdi:countertop-outline }

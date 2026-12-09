@@ -10,7 +10,8 @@ import {FlatwhitePrinterCard} from './printer';
 import {FlatwhiteNetworkCard} from './network';
 import {FlatwhiteEnergyCard} from './energy';
 import {FlatwhiteEinkCard} from './eink';
-import {FlatwhiteHumidityCard} from './humidity';
+import {FlatwhiteHumidifierCard} from './humidifier';
+import {FlatwhitePurifierCard} from './purifier';
 import {FlatwhiteClimateCard} from './climate-card';
 import {FlatwhiteClimateScaleCard} from './climate-scale';
 import {FlatwhiteClimateRingsCard} from './climate-rings';
@@ -35,7 +36,11 @@ if(!customElements.get('flatwhite-eink-card'))customElements.define('flatwhite-e
 if(!customElements.get('flatwhite-camera-card'))customElements.define('flatwhite-camera-card',FlatwhiteCameraCard);
 if(!customElements.get('flatwhite-pet-card'))customElements.define('flatwhite-pet-card',FlatwhitePetCard);
 if(!customElements.get('flatwhite-weather-card'))customElements.define('flatwhite-weather-card',FlatwhiteWeatherCard);
-if(!customElements.get('flatwhite-humidity-card'))customElements.define('flatwhite-humidity-card',FlatwhiteHumidityCard);
+if(!customElements.get('flatwhite-humidifier-card'))customElements.define('flatwhite-humidifier-card',FlatwhiteHumidifierCard);
+// The card's name before it was renamed, so a dashboard that uses `custom:flatwhite-humidity-card` keeps working.
+// A class can be defined only once, so the old name gets its own subclass.
+if(!customElements.get('flatwhite-humidity-card'))customElements.define('flatwhite-humidity-card',class extends FlatwhiteHumidifierCard{});
+if(!customElements.get('flatwhite-purifier-card'))customElements.define('flatwhite-purifier-card',FlatwhitePurifierCard);
 if(!customElements.get('flatwhite-climate-card'))customElements.define('flatwhite-climate-card',FlatwhiteClimateCard);
 if(!customElements.get('flatwhite-climate-scale-card'))customElements.define('flatwhite-climate-scale-card',FlatwhiteClimateScaleCard);
 if(!customElements.get('flatwhite-climate-rings-card'))customElements.define('flatwhite-climate-rings-card',FlatwhiteClimateRingsCard);
@@ -58,7 +63,8 @@ if(!registry.some((c:any)=>c.type==='flatwhite-eink-card'))registry.push({type:'
 if(!registry.some((c:any)=>c.type==='flatwhite-camera-card'))registry.push({type:'flatwhite-camera-card',name:'Camera',description:'A calm live view; for Tapo cameras also privacy, pan / tilt, saved positions and what to detect.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-pet-card'))registry.push({type:'flatwhite-pet-card',name:'Pet',description:'Photo, battery, activity, sleep, weight, heart and breathing rate, and location for a Tractive GPS tracker.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-weather-card'))registry.push({type:'flatwhite-weather-card',name:'Weather',description:'Now, the next hours and the week as temperature-range bars.',preview:false});
-if(!registry.some((c:any)=>c.type==='flatwhite-humidity-card'))registry.push({type:'flatwhite-humidity-card',name:'Humidity',description:'Room humidity, target from outdoor temperature, speed and water for the humidifiers in one room.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-humidifier-card'))registry.push({type:'flatwhite-humidifier-card',name:'Humidifier',description:'Room humidity, target from outdoor temperature, speed and water for the humidifiers in one room.',preview:false});
+if(!registry.some((c:any)=>c.type==='flatwhite-purifier-card'))registry.push({type:'flatwhite-purifier-card',name:'Air purifier',description:'PM2.5 and its air-quality band, the other pollutants, mode, fan speed and filter life for a Blueair purifier.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-climate-card'))registry.push({type:'flatwhite-climate-card',name:'Climate',description:'Temperature, humidity and CO2 for each room from Meter Pro sensors.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-climate-scale-card'))registry.push({type:'flatwhite-climate-scale-card',name:'Climate (scale)',description:'Each room with temperature in large type, and CO2 and humidity as bars.',preview:false});
 if(!registry.some((c:any)=>c.type==='flatwhite-home-card'))registry.push({type:'flatwhite-home-card',name:'Flatwhite Home',description:'A personal Home Assistant dashboard with rooms, lights, listening and coffee.',preview:false});

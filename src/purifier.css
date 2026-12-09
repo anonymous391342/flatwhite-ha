@@ -1,0 +1,91 @@
+/* Air purifier card. Only what differs from the coffee card; the layout, photo and theme tokens come from coffee.css. */
+
+/* The purifier's accent is the humidifier card's blue (humidity.css), so the two room appliances match.
+ * --brand carries the "replace the filter" red, which coffee.css's refill dot reads. */
+.signature.light, .glass.light {
+  --air: #2d6bcc;
+  --air-fg: #ffffff;
+  --air-glow: rgba(45, 107, 204, .5);
+  --brand: #a3321f;
+  --aq-good: #1f7a3d;
+  --aq-fair: #a07410;
+  --aq-poor: #b4551a;
+  --aq-bad: #a3281f;
+}
+.signature.dark, .glass.dark {
+  --air: #2f6fc0;
+  --air-fg: #ffffff;
+  --air-glow: rgba(141, 188, 240, .45);
+  --brand: #ff8d7a;
+  --aq-good: #7fd39a;
+  --aq-fair: #f1c56f;
+  --aq-poor: #ffab6f;
+  --aq-bad: #ff8d7a;
+}
+
+/* Appearance settings: no blur behind the sheet, and only a light dim, so the card and its photo stay readable while you adjust them. */
+dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
+
+/* Power button and the selected mode or speed: the air accent with a matching glow. */
+.power.on { background: var(--air); color: var(--air-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 8px 22px -8px var(--air-glow); }
+.segment.selected { background: var(--air); color: var(--air-fg); }
+
+/* Two segmented rows (three modes and the lock, five speeds), compact so they never wrap. */
+.segment { font-size: 12px; min-width: 0; padding: 0 9px; }
+.segmented { flex-wrap: nowrap; }
+.control-row { min-width: 0; }
+
+/* The device lock at the end of the mode selector: an icon only, set slightly apart from the modes. */
+.segment.lock { margin-left: 4px; padding: 0 10px; display: inline-grid; place-items: center; }
+.segment.lock ha-icon { --mdc-icon-size: 16px; }
+
+/* The reading leads with PM2.5; "µg/m³" is a long unit, so it sits small beside the number. */
+.reading { margin-top: 14px; }
+.unit { font-size: 15px; letter-spacing: 0; margin-left: 5px; }
+
+/* The band bar: Good, Fair, Poor, Very poor. The reading's own band is lit and a needle marks where in it the air sits. */
+.quality { position: relative; height: 8px; margin-top: 11px; max-width: 260px; }
+.bands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; height: 100%; }
+.band { border-radius: 999px; background: var(--track); }
+.band[data-tone=good].lit { background: var(--aq-good); }
+.band[data-tone=fair].lit { background: var(--aq-fair); }
+.band[data-tone=poor].lit { background: var(--aq-poor); }
+.band[data-tone=bad].lit { background: var(--aq-bad); }
+.needle {
+  position: absolute; top: -3px; width: 3px; height: 14px; border-radius: 2px;
+  background: var(--fg); box-shadow: 0 0 0 2px var(--face); transform: translateX(-50%);
+}
+.needle[hidden] { display: none; }
+.quality.unknown .bands { opacity: .5; }
+
+/* PM1, PM10, tVOC and the room's temperature and humidity, under the bar. */
+.pollutants { margin-top: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
+.pollutants:empty { display: none; }
+
+/* No photo in the photos folder: a plain purifier glyph in its place, scaled by the same settings. */
+.photo-fallback { display: grid; place-items: center; height: clamp(150px, 46cqi, 250px); color: var(--muted); justify-self: center; transform-origin: center; }
+.photo-fallback ha-icon { --mdc-icon-size: clamp(64px, 22cqi, 112px); }
+.photo-fallback[hidden] { display: none; }
+
+/* Footer: the sample note on the left, the filter dot on the right. */
+footer { align-items: center; }
+.indicators { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.badge {
+  font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--muted); background: var(--well); padding: 4px 10px; border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.badge[hidden] { display: none; }
+
+/* Dot states: filter fine, filter getting on, filter spent, nothing reported. */
+.dot[data-state=ready] { background: var(--success); }
+.dot[data-state=waiting] { background: var(--warning); }
+.dot[data-state=refill] { background: var(--brand); }
+.dot[data-state=inactive] { background: var(--muted); opacity: .5; }
+
+/* A narrow card keeps the reading and the bar, and drops the secondary pollutants. */
+@container (max-width: 320px) {
+  .pollutants { display: none; }
+  .quality { max-width: none; }
+  .segment { padding: 0 7px; }
+}

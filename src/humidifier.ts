@@ -2,10 +2,10 @@ import { photo as photoUrl, bindPhoto } from './photos';
 import { el, button, connected, loadPrefs, savePrefs, type Hass } from './types';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
-import humidity from './humidity.css' with { type: 'text' };
+import humidifier from './humidifier.css' with { type: 'text' };
 
-/** Set under `humidity:` in the home card (or passed directly when used on its own). */
-export interface HumidityConfig {
+/** Set under `humidifier:` in the home card (or passed directly when used on its own). The older `humidity:` key still works. */
+export interface HumidifierConfig {
   /** Room humidity sensor, e.g. sensor.meter_pro_co2_a0_humidity */
   sensor: string;
   /** Every humidifier in this room, e.g. humidifier.living_room_humidifier_r */
@@ -16,7 +16,7 @@ export interface HumidityConfig {
   hold?: string;
   /** Photo file name in the photos folder. Defaults to humidifier.webp. */
   photo?: string;
-  /** Heading shown on the card. Defaults to "Humidity". */
+  /** Heading shown on the card. Defaults to "Humidifier". */
   name?: string;
   style?: 'signature' | 'glass';
   /** Room id this card belongs to, e.g. bedroom. The card shows on that room's page (default living_room). */
@@ -66,8 +66,11 @@ export function minutesToTarget(points: { t: number; v: number }[], now: number,
   return eta > 0 && eta <= 240 ? eta : undefined;
 }
 
+/** Appearance settings are kept under this key in the browser. It predates the rename, so saved settings carry over. */
+const PREFS_KEY = 'flatwhite-humidity:';
+
 /**
- * Humidity card for the room's humidifiers (Philips, controlled through Home Assistant).
+ * Humidifier card for the room's humidifiers (Philips, controlled through Home Assistant).
  *
  * Target humidity: read from `humidity.target`, normally an input_number that the
  * "Anti-Condensation & Quiet Control" automation writes every run. That automation
@@ -80,9 +83,9 @@ export function minutesToTarget(points: { t: number; v: number }[], now: number,
  * minutes estimate, and the status is just On or Off. The card never switches the
  * humidifiers on or off by itself; that is the automation's job.
  */
-export class FlatwhiteHumidityCard extends HTMLElement {
+export class FlatwhiteHumidifierCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
-  private config: HumidityConfig = { sensor: '', humidifiers: [] };
+  private config: HumidifierConfig = { sensor: '', humidifiers: [] };
   private data?: Hass;
   private pending = false;
   private error = '';
@@ -103,13 +106,13 @@ export class FlatwhiteHumidityCard extends HTMLElement {
   /** True from the moment Quick Dry is switched off until the device reports it, so the countdown clears at once. */
   private leaving = false;
 
-  setConfig(config: HumidityConfig) {
+  setConfig(config: HumidifierConfig) {
     if (!config.sensor?.startsWith('sensor.')) throw new Error('Set the room humidity sensor (sensor.…).');
     if (!Array.isArray(config.humidifiers) || !config.humidifiers.length || config.humidifiers.some((id) => !id.startsWith('humidifier.')))
       throw new Error("List the room's humidifiers (humidifier.…).");
     const changed = this.config.sensor !== config.sensor || this.config.humidifiers.join() !== config.humidifiers.join();
     this.config = { ...config };
-    this.preferences = loadPrefs('flatwhite-humidity:' + config.sensor);
+    this.preferences = loadPrefs(PREFS_KEY + config.sensor);
     if (changed) {
       this.history = [];
       this.historyAt = 0;
@@ -217,9 +220,9 @@ export class FlatwhiteHumidityCard extends HTMLElement {
   private ensureDOM() {
     if (this.nodes.card) return;
     const style = el('style');
-    style.textContent = css + glass + humidity;
+    style.textContent = css + glass + humidifier;
     this.root.append(style);
-    const card = el('ha-card' as any, 'humidity') as HTMLElement;
+    const card = el('ha-card' as any, 'humidifier') as HTMLElement;
     this.nodes.card = card;
     this.root.append(card);
 
@@ -314,7 +317,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     sizeRange.setAttribute('aria-label', 'Image size');
     sizeRange.addEventListener('input', () => {
       this.preferences.size = sizeRange.value;
-      savePrefs('flatwhite-humidity:' + this.config.sensor, this.preferences);
+      savePrefs(PREFS_KEY + this.config.sensor, this.preferences);
       this.update();
     });
     this.sizeInput = sizeRange;
@@ -330,7 +333,7 @@ export class FlatwhiteHumidityCard extends HTMLElement {
     offsetRange.setAttribute('aria-label', 'Vertical position');
     offsetRange.addEventListener('input', () => {
       this.preferences.offsetY = offsetRange.value;
-      savePrefs('flatwhite-humidity:' + this.config.sensor, this.preferences);
+      savePrefs(PREFS_KEY + this.config.sensor, this.preferences);
       this.update();
     });
     this.offsetInput = offsetRange;
@@ -362,8 +365,8 @@ export class FlatwhiteHumidityCard extends HTMLElement {
       ? this.getAttribute('appearance') === 'dark'
       : h?.themes?.darkMode ?? matchMedia('(prefers-color-scheme:dark)').matches;
 
-    this.nodes.card.className = `humidity ${dark ? 'dark' : 'light'} ${this.cardStyle === 'glass' ? 'glass' : 'signature'}`;
-    this.nodes.title.textContent = this.config.name || 'Humidity';
+    this.nodes.card.className = `humidifier ${dark ? 'dark' : 'light'} ${this.cardStyle === 'glass' ? 'glass' : 'signature'}`;
+    this.nodes.title.textContent = this.config.name || 'Humidifier';
     this.nodes.maker.textContent = this.config.location ? `Philips · ${this.config.location}` : 'Philips';
 
     const photo = this.nodes.photo as HTMLImageElement;
