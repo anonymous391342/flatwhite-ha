@@ -17,6 +17,12 @@ export interface PetConfig {
   name?: string;
   /** Photo file in the flatwhite-home photos folder. Defaults to pet-<name>.webp, e.g. pet-joey.webp. */
   photo?: string;
+  /** Location chip, from Bermuda: the room sensor, e.g. sensor.zofabxyu_area. Optional. */
+  area?: string;
+  /** Location chip: the terrace binary sensor. When on, the chip reads "On the terrace". Optional. */
+  terrace?: string;
+  /** Location chip: the away binary sensor. When on, the chip reads "Roaming". Optional. */
+  away?: string;
 }
 
 /** Zoom level for the map: two steps closer than a street block, so the house, garden and street are readable. The zoom buttons move between the min and max. */
@@ -28,6 +34,8 @@ const TILE = 256;
 /** Photo zoom in percent: 100 fills the circle, larger zooms in on the face. */
 const PHOTO_ZOOM_MIN = 100;
 const PHOTO_ZOOM_MAX = 250;
+/** How long a new location reading must hold before the location chip shows it. */
+const CHIP_HOLD_MS = 120000;
 /** Zoom for a photo that has not been framed yet: 20 % in, so the slider is not empty. */
 const PHOTO_ZOOM_DEFAULT = 120;
 
@@ -130,6 +138,14 @@ export class FlatwhitePetCard extends HTMLElement {
   /** 0 = crop closed, 1 = open. The slider and tiles follow this value, animated by the script. */
   private openAmount = 0;
   private openFrame?: number;
+  /** The chip's latest raw reading, the reading it is showing, and when the raw reading last changed. */
+  /** The last room the sensors settled on, kept on the chip while they are locating. */
+  private lastRoomName?: string;
+  private chipRaw?: { chip?: string; where: string };
+  private chipShown?: { chip?: string; where: string };
+  private chipKey = '';
+  private chipSince = 0;
+  private chipRenderedKey = '';
   private drag?: { x: number; y: number; fx: number; fy: number };
   private tileImgs: HTMLImageElement[] = [];
   private tileKey = '';
@@ -177,7 +193,48 @@ export class FlatwhitePetCard extends HTMLElement {
 
   /** The day's numbers and the battery move on by themselves, so refresh once a minute while the card is showing. */
   private startTimer() { if (!this.timer) this.timer = setInterval(() => this.update(), 60000); }
-  private startClock() { if (!this.clockTimer) this.clockTimer = setInterval(() => this.updateTitle(), 1000); }
+  private startClock() { if (!this.clockTimer) this.clockTimer = setInterval(() => { this.updateTitle(); this.renderChip(); }, 1000); }
+
+  /** The location reading straight from the sensors: terrace, outside (away), the room, or locating. */
+  private locationChip(h: Hass): { chip?: string; where: string } {
+    if (!(this.config.area || this.config.terrace || this.config.away)) return { chip: undefined, where: 'room' };
+    const onTerrace = !!this.config.terrace && h.states[this.config.terrace]?.state === 'on';
+    const isAway = !!this.config.away && h.states[this.config.away]?.state === 'on';
+    const room = this.config.area ? h.states[this.config.area]?.state : undefined;
+    if (onTerrace) return { chip: 'On the terrace', where: 'terrace' };
+    if (isAway) return { chip: 'Outside', where: 'away' };
+    // The room sensors report "Position unknown" as their state, so that counts as locating too.
+    // While locating, the last known room stays on the chip, with the dots, rather than "Positioning".
+    const locating = !room || room === 'unknown' || room === 'unavailable' || room === 'Position unknown';
+    if (locating) return { chip: this.lastRoomName ?? 'Positioning', where: 'locating' };
+    this.lastRoomName = room;
+    return { chip: room, where: 'room' };
+  }
+
+  /**
+   * Shows the last settled location. A new reading replaces it only after it has held for two
+   * minutes, so a flapping Bluetooth sensor leaves the chip on its previous value.
+   */
+  private renderChip() {
+    const raw = this.chipRaw;
+    if (!raw || !this.nodes.chip) return;
+    const key = `${raw.where}|${raw.chip ?? ''}`;
+    const now = Date.now();
+    if (key !== this.chipKey) {
+      this.chipKey = key;
+      this.chipSince = now;
+    }
+    const shownKey = this.chipShown ? `${this.chipShown.where}|${this.chipShown.chip ?? ''}` : '';
+    if (!this.chipShown || (key !== shownKey && now - this.chipSince >= CHIP_HOLD_MS)) this.chipShown = raw;
+    const shown = this.chipShown;
+    const finalKey = `${shown.where}|${shown.chip ?? ''}`;
+    if (finalKey === this.chipRenderedKey) return;
+    this.chipRenderedKey = finalKey;
+    setText(this.nodes.chipText, shown.chip ?? '');
+    this.nodes.chipDots.hidden = shown.where !== 'locating';
+    this.nodes.chip.hidden = !shown.chip;
+    this.nodes.chip.dataset.where = shown.where;
+  }
 
   /** The map title: power saving or roaming, with the time since the tracker last reported, counting up. */
   private updateTitle() {
@@ -189,7 +246,7 @@ export class FlatwhitePetCard extends HTMLElement {
       return;
     }
     const ago = this.lastReported ? ` · ${clock(Date.now() - this.lastReported.getTime())} ago` : '';
-    setText(this.nodes.mapTitle, `Roaming${ago}`);
+    setText(this.nodes.mapTitle, `Last position${ago}`);
   }
   /** Animates the crop amount to 0 or 1 over half a second, so the slider and tiles move together. */
   private animateOpen(target: number) {
@@ -244,7 +301,17 @@ export class FlatwhitePetCard extends HTMLElement {
     const top = el('header', 'top');
     const who = el('div', 'who');
     this.nodes.name = el('h2', 'name');
-    who.append(this.nodes.name);
+    // Location chip beside the name: terrace, roaming, or the room Bermuda reports.
+    this.nodes.chip = el('span', 'chip');
+    this.nodes.chip.hidden = true;
+    this.nodes.chipText = el('span', 'chip-text');
+    // Three dots that fade in one after another, shown while the room is being worked out.
+    const chipDots = el('span', 'chip-dots');
+    chipDots.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 3; i++) chipDots.append(el('span'));
+    this.nodes.chipDots = chipDots;
+    this.nodes.chip.append(this.nodes.chipText, chipDots);
+    who.append(this.nodes.name, this.nodes.chip);
     const actions = el('div', 'actions');
     const frameToggle = el('button', 'head-button frame-toggle');
     frameToggle.type = 'button';
@@ -597,6 +664,10 @@ export class FlatwhitePetCard extends HTMLElement {
     n.card.dataset.place = tracker?.state === 'home' ? 'home' : tracker?.state === 'not_home' ? 'away' : 'unknown';
 
     setText(n.name, name);
+
+    // Location chip: the sensors' reading now, shown only once it has held for two minutes (see renderChip).
+    this.chipRaw = this.locationChip(h);
+    this.renderChip();
 
     // Roaming (live tracking on or off, not in power saving) shows the map; not roaming shows the photo.
     // Only a change of state switches the view, so a manual choice holds until the next change.
