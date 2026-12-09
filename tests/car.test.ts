@@ -6,7 +6,7 @@ afterAll(() => GlobalRegistrator.unregister());
 afterEach(() => document.body.replaceChildren());
 
 const { discover } = await import('../src/discover');
-const { FlatwhiteTeslaCard, carGlance, carIds, chargeState, fullTime } = await import('../src/tesla');
+const { FlatwhiteTeslaCard, carGlance, carDataAge, carIds, chargeState, fullTime } = await import('../src/tesla');
 customElements.define('flatwhite-tesla-card', FlatwhiteTeslaCard);
 
 const ent = (entity_id: string, state: string, attributes: Record<string, unknown> = {}) => ({ entity_id, state, attributes });
@@ -347,4 +347,170 @@ describe('Choosing a car by Home Assistant device', () => {
     expect(root.querySelector('h2')?.textContent).toBe('e-208');
   });
 
+});
+
+
+describe('Charging data age', () => {
+  function mount(over: Record<string, string> = {}) {
+    const { hass } = stellantisHass({ 'binary_sensor.vr3_ladt': 'on', 'sensor.vr3_laderate': '56', ...over });
+    const config = discover(hass).tesla!;
+    const card = document.createElement('flatwhite-tesla-card') as any;
+    card.setConfig(config);
+    document.body.append(card);
+    card.hass = hass;
+    return { hass, config, card, root: card.shadowRoot as ShadowRoot };
+  }
+  test('hides an expired full-at timestamp but preserves a future estimate', () => {
+    const { hass, config, card, root } = mount();
+    config.entities!.full = 'sensor.vr3_full';
+    hass.states['sensor.vr3_full'] = ent('sensor.vr3_full', new Date(Date.now() - 60000).toISOString());
+    card.setConfig(config);
+    card.hass = hass;
+    expect(root.querySelector('.charge')?.textContent).toBe('Charging · 56 km/h');
+    hass.states['sensor.vr3_full'].state = new Date(Date.now() + 3600000).toISOString();
+    card.hass = hass;
+    expect(root.querySelector('.charge')?.textContent).toContain('full at ');
+  });
+  test('labels stale charging without advertising it as current activity', () => {
+    const { hass, config, card, root } = mount();
+    const at = new Date(Date.now() - 15 * 3600000).toISOString();
+    for (const e of Object.values(hass.states) as any[]) e.last_updated = at;
+    card.hass = hass;
+    expect(root.querySelector('.status')?.textContent).toContain('Last update 15h ago');
+    expect(root.querySelector('.charge')?.textContent).toBe('Last reported charging');
+    expect(root.querySelector('.car')?.classList.contains('charging')).toBe(false);
+    expect(root.querySelector('.gauge')?.classList.contains('charging')).toBe(false);
+    expect(carGlance(hass, config).charging).toBe(false);
+    expect([...root.querySelectorAll('.action .label')].map(n => n.textContent)).toContain('Charging');
+  });
+  test('uses fresh reports of unchanged values, and never treats last_changed as data age', () => {
+    const { hass, config, card, root } = mount();
+    const old = new Date(Date.now() - 15 * 3600000).toISOString();
+    const now = new Date().toISOString();
+    for (const e of Object.values(hass.states) as any[]) { e.last_changed = old; e.last_updated = old; }
+    hass.states['sensor.vr3_batterie'].last_reported = now;
+    card.hass = hass;
+    expect(root.querySelector('.status')?.textContent).not.toContain('Last update');
+    expect(carGlance(hass, config).charging).toBe(true);
+    expect(carDataAge(hass, config)!).toBeLessThan(1000);
+    for (const e of Object.values(hass.states) as any[]) { delete e.last_updated; delete e.last_reported; }
+    expect(carDataAge(hass, config)).toBeUndefined();
+    card.hass = hass;
+    expect(root.querySelector('.status')?.textContent).not.toContain('Last update');
+  });
+  test('another car and unrelated attributes do not refresh this car', () => {
+    const { hass, config } = mount();
+    const old = new Date(Date.now() - 15 * 3600000).toISOString();
+    hass.states['sensor.vr3_batterie'].last_updated = old;
+    hass.states['sensor.other_battery'] = { ...ent('sensor.other_battery', '90'), last_reported: new Date().toISOString() };
+    expect(carDataAge(hass, config)!).toBeGreaterThanOrEqual(15 * 3600000);
+  });
+});
+
+
+describe('Wallbox readings alongside car telemetry', () => {
+  const context = (configs: any[], candidates=['sensor.wallbox']) => ({ candidates, cars: configs.map(c=>({key:c.device,make:c.make,plugged:c.entities.plugged,charging:c.entities.charging,charger:c.charger})) });
+  function fleet() {
+    const {hass,calls}=stellantisHass({'binary_sensor.vr3_ladt':'on'});
+    for(const [id,e] of Object.entries(hass.states) as [string,any][]){
+      const peer=id.replace('vr3_','vr4_');hass.states[peer]={...e,entity_id:peer};hass.entities[peer]={...hass.entities[id],entity_id:peer,device_id:'car2'};
+    }
+    hass.devices.car2={id:'car2',name:'Partner car'};
+    hass.states['binary_sensor.vr4_eingesteckt'].state='off';
+    const at=new Date(Date.now()-15*3600000).toISOString();
+    for(const e of Object.values(hass.states) as any[])e.last_updated=at;
+    hass.states['sensor.wallbox']={...ent('sensor.wallbox','10.2',{unit_of_measurement:'kW',device_class:'power'}),last_updated:new Date().toISOString()};
+    const found=discover(hass).tesla!,configs=found.vehicles!;
+    return {hass,calls,configs,config:{...configs[0],chargerContext:context(configs)}};
+  }
+  test('shared power belongs only to one known connected car, never ambiguous peers or chargers', async () => {
+    const {wallboxReading}=await import('../src/car-charger');const {hass,configs,config}=fleet();
+    expect(wallboxReading(hass,config)?.power).toBe(10200);
+    expect(wallboxReading(hass,{...configs[1],chargerContext:config.chargerContext})).toBeUndefined();
+    hass.states['binary_sensor.vr4_eingesteckt'].state='on';expect(wallboxReading(hass,config)).toBeUndefined();
+    hass.states['binary_sensor.vr4_eingesteckt'].state='unknown';expect(wallboxReading(hass,config)).toBeUndefined();
+    hass.states['binary_sensor.vr4_eingesteckt'].state='off';config.chargerContext.candidates.push('sensor.other');
+    expect(wallboxReading(hass,config)).toBeUndefined();
+  });
+  test('explicit mappings work with two plugged cars, reserve their charger and reject duplicates', async () => {
+    const {wallboxReading}=await import('../src/car-charger');const {hass,configs}=fleet();
+    configs[0].charger='sensor.wallbox';const ctx=context(configs);
+    expect(wallboxReading(hass,{...configs[0],chargerContext:ctx})?.active).toBe(true);
+    hass.states['binary_sensor.vr3_eingesteckt'].state='off';hass.states['binary_sensor.vr4_eingesteckt'].state='on';
+    expect(wallboxReading(hass,{...configs[1],chargerContext:ctx})).toBeUndefined();
+    configs[1].charger='sensor.wallbox';const duplicate=context(configs);
+    for(const c of configs)expect(wallboxReading(hass,{...c,chargerContext:duplicate})).toBeUndefined();
+  });
+  test('unavailable, invalid, offline and energy readings cannot become charging; standby is not charging', async () => {
+    const {wallboxReading}=await import('../src/car-charger');const {hass,config}=fleet();
+    for(const state of ['unavailable','unknown','','NaN','-1']){hass.states['sensor.wallbox'].state=state;expect(wallboxReading(hass,config)).toBeUndefined();}
+    hass.states['sensor.wallbox'].state='0';expect(wallboxReading(hass,config)?.active).toBe(false);
+    hass.states['sensor.wallbox'].state='0.05';expect(wallboxReading(hass,config)?.active).toBe(false);
+    hass.states['sensor.wallbox'].attributes.unit_of_measurement='kWh';expect(wallboxReading(hass,config)).toBeUndefined();
+    hass.states['sensor.wallbox'].attributes.unit_of_measurement='kW';hass.states['sensor.wallbox'].state='10.2';hass.connection.connected=false;expect(wallboxReading(hass,config)).toBeUndefined();
+  });
+  test('wallbox activity preserves old car values and age, with stop still targeting the car', async () => {
+    const {hass,config,calls}=fleet();const card=document.createElement('flatwhite-tesla-card') as any;
+    card.setConfig(config);document.body.append(card);card.hass=hass;const root=card.shadowRoot as ShadowRoot;
+    expect(root.querySelector('.status')?.textContent).toContain('Last update 15h ago');
+    expect(root.querySelector('.level')?.textContent).toBe('64');expect(root.querySelector('.range')?.textContent).toBe('212 km');
+    expect(root.querySelector('.charge')?.textContent).toBe('Last reported charging');
+    expect(root.querySelector('.wallbox')?.textContent).toBe('Charging · 10.2 kW (wallbox)');
+    expect(root.querySelector('.car')?.classList.contains('charging')).toBe(true);expect(carGlance(hass,config).charging).toBe(true);
+    const charge=root.querySelectorAll<HTMLButtonElement>('.action')[2];charge.click();charge.click();await Promise.resolve();
+    expect(calls).toEqual([['button','press',{entity_id:'button.vr3_laden_stopp'}]]);
+    hass.states['sensor.wallbox'].state='0';card.hass=hass;
+    expect(root.querySelector('.wallbox')?.textContent).toBe('Wallbox · 0 W');expect(carGlance(hass,config).charging).toBe(false);
+    hass.states['sensor.wallbox'].state='unavailable';card.hass=hass;
+    expect((root.querySelector('.wallbox') as HTMLElement).hidden).toBe(true);
+    expect(root.querySelector('.status')?.textContent).toContain('Last update 15h ago');
+  });
+  test('Home supplies shared context to each car without rebuilding on unrelated updates', async () => {
+    await import('../src/index');const {hass}=fleet();
+    const home=document.createElement('flatwhite-home-card') as any;home.setConfig({energy:{flow:{charger:'sensor.wallbox'}}});document.body.append(home);home.hass=hass;
+    const outer=home.shadowRoot.querySelector('flatwhite-tesla-card');const children=[...outer.shadowRoot.querySelectorAll('flatwhite-tesla-card')];
+    expect(children[0].shadowRoot.querySelector('.wallbox').textContent).toContain('10.2 kW');expect(children[1].shadowRoot.querySelector('.wallbox').hidden).toBe(true);
+    expect(home.shadowRoot.querySelector('[data-key=tesla]')?.textContent).toContain('10.2 kW (wallbox)');
+    expect(home.shadowRoot.querySelector('[data-key=energy-charger]')===null).toBe(true);
+    home.hass={...hass,states:{...hass.states}};expect(home.shadowRoot.querySelector('flatwhite-tesla-card')===outer).toBe(true);
+    hass.states['binary_sensor.vr3_eingesteckt'].state='off';hass.states['binary_sensor.vr4_eingesteckt'].state='on';home.hass={...hass};
+    expect(children[0].shadowRoot.querySelector('.wallbox').hidden).toBe(true);expect(children[1].shadowRoot.querySelector('.wallbox').textContent).toContain('10.2 kW');
+    outer.shadowRoot.querySelectorAll('[role=tab]')[1].click();expect(home.shadowRoot.querySelector('[data-key=tesla]')?.textContent).toContain('Partner car');
+  });
+  test('Home pins an explicit charger to its device, independent of the selected tab', async () => {
+    await import('../src/index');const {hass}=fleet();hass.states['binary_sensor.vr4_eingesteckt'].state='on';
+    const home=document.createElement('flatwhite-home-card') as any;home.setConfig({car:{device:'car2',charger:'sensor.wallbox'}});document.body.append(home);home.hass=hass;
+    const outer=home.shadowRoot.querySelector('flatwhite-tesla-card'),children=[...outer.shadowRoot.querySelectorAll('flatwhite-tesla-card')];
+    expect(children[0].shadowRoot.querySelector('.wallbox').hidden).toBe(true);expect(children[1].shadowRoot.querySelector('.wallbox').hidden).toBe(false);
+    outer.shadowRoot.querySelectorAll('[role=tab]')[0].click();expect(children[0].shadowRoot.querySelector('.wallbox').hidden).toBe(true);
+  });
+  test('per-device charger maps support separate wallboxes without leaking readings', async () => {
+    await import('../src/index');const {hass}=fleet();hass.states['binary_sensor.vr4_eingesteckt'].state='on';hass.states['sensor.second_wallbox']=ent('sensor.second_wallbox','7400',{unit_of_measurement:'W'});
+    const home=document.createElement('flatwhite-home-card') as any;home.setConfig({car:{device:'car2',chargers:{car1:'sensor.wallbox',car2:'sensor.second_wallbox'}}});document.body.append(home);home.hass=hass;
+    const children=[...home.shadowRoot.querySelector('flatwhite-tesla-card').shadowRoot.querySelectorAll('flatwhite-tesla-card')];
+    expect(children[0].shadowRoot.querySelector('.wallbox').textContent).toContain('10.2 kW');expect(children[1].shadowRoot.querySelector('.wallbox').textContent).toContain('7.4 kW');
+  });
+  test('Home discovers an EV device power sensor from Energy settings', async () => {
+    await import('../src/index');const {hass}=fleet();hass.callWS=async(req:any)=>req.type==='energy/get_prefs'?{energy_sources:[{type:'grid',stat_energy_from:'sensor.grid_import'}],device_consumption:[{stat_consumption:'sensor.ev_energy',name:'EV charger',stat_rate:'sensor.wallbox'}]}:{};
+    const home=document.createElement('flatwhite-home-card') as any;home.setConfig({});document.body.append(home);home.hass=hass;await new Promise(r=>setTimeout(r,15));
+    const first=home.shadowRoot.querySelector('flatwhite-tesla-card').shadowRoot.querySelector('flatwhite-tesla-card');
+    expect(first.shadowRoot.querySelector('.wallbox').textContent).toContain('10.2 kW');
+  });
+  test('Tesla connection vocabulary participates in safe shared association', async () => {
+    const {wallboxReading}=await import('../src/car-charger');const {hass,config}=fleet();
+    config.chargerContext.cars[1]={key:'car2',make:'tesla',charging:'sensor.tesla_charging'};
+    hass.states['sensor.tesla_charging']=ent('sensor.tesla_charging','Disconnected');expect(wallboxReading(hass,config)?.active).toBe(true);
+    hass.states['sensor.tesla_charging'].state='Complete';expect(wallboxReading(hass,config)).toBeUndefined();
+    hass.states['sensor.tesla_charging'].state='No_power';expect(wallboxReading(hass,config)).toBeUndefined();
+  });
+  test('Energy device detection accepts EV power and a unique device power sensor, not unrelated consumption', async () => {
+    const {energyChargers}=await import('../src/car-charger');const {hass}=fleet();
+    const sources:any={devices:[{statistic:'sensor.ev_energy',name:'EV charger',power:'sensor.wallbox'},{statistic:'sensor.oven_energy',name:'Oven',power:'sensor.oven_power'}]};
+    expect(energyChargers(hass,undefined,sources)).toEqual(['sensor.wallbox']);
+    expect(energyChargers(hass,'sensor.wallbox',sources,['sensor.wallbox'])).toEqual([]);
+    sources.devices=[{statistic:'sensor.ev_energy',name:'go-e Charger'}];hass.entities['sensor.ev_energy']={device_id:'goe'};hass.entities['sensor.wallbox']={device_id:'goe'};
+    expect(energyChargers(hass,undefined,sources)).toEqual(['sensor.wallbox']);
+    hass.states['sensor.phase_power']=ent('sensor.phase_power','500',{device_class:'power',unit_of_measurement:'W'});hass.entities['sensor.phase_power']={device_id:'goe'};
+    expect(energyChargers(hass,undefined,sources)).toEqual([]);
+  });
 });

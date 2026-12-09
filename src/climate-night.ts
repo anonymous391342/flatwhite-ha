@@ -1,5 +1,5 @@
 import { el, connected, type Hass } from './types';
-import { FlatwhiteClimateCard, co2Level, type ClimateConfig, type ClimateRoom } from './climate';
+import { FlatwhiteClimateCard, co2Level, type ClimateConfig, type ClimateRoom } from './climate-card';
 import { HistoryCache, validateClimateConfig, mountFrame, applyTheme, type Frame, type Point } from './climate-data';
 import { sparkline } from './climate-airing';
 import css from './coffee.css' with { type: 'text' };

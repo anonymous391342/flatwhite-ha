@@ -11,7 +11,7 @@ import {FlatwhiteNetworkCard} from './network';
 import {FlatwhiteEnergyCard} from './energy';
 import {FlatwhiteEinkCard} from './eink';
 import {FlatwhiteHumidityCard} from './humidity';
-import {FlatwhiteClimateCard} from './climate';
+import {FlatwhiteClimateCard} from './climate-card';
 import {FlatwhiteClimateScaleCard} from './climate-scale';
 import {FlatwhiteClimateRingsCard} from './climate-rings';
 import {FlatwhiteClimateAiringCard} from './climate-airing';

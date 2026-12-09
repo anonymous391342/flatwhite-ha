@@ -16,6 +16,18 @@ function add(id, state, attributes = {}, registry = {}) {
 for (let i = 0; i < 8; i++) add(`light.lamp_${i}`, i % 2 ? 'off' : 'on', { friendly_name: `Lamp ${i}`, brightness: 180, supported_color_modes: ['brightness'] }, { platform: 'hue', area_id: ['living', 'kitchen', 'garage'][i % 3] });
 for (let i = 0; i < 2; i++) add(`media_player.tv_${i}`, 'off', { friendly_name: `TV ${i}`, device_class: 'tv', supported_features: 0 }, { platform: 'test', area_id: 'living' });
 for (let i = 0; i < 40; i++) add(`sensor.unrelated_${i}`, '0');
+if (params.has('climate')) {
+  const limits = {min_temp: 16, max_temp: 30, target_temp_step: 0.5};
+  add('climate.living_ac', 'heat', {
+    ...limits, friendly_name: 'Living room AC', hvac_modes: ['off', 'heat', 'cool'],
+    supported_features: 1, temperature: 22, current_temperature: 20,
+  }, {area_id: 'living'});
+  add('climate.kitchen_pump', 'heat_cool', {
+    ...limits, friendly_name: 'Kitchen heat pump', hvac_modes: ['off', 'heat_cool'],
+    supported_features: 2, target_temp_low: 19, target_temp_high: 24,
+  }, {area_id: 'kitchen'});
+}
+
 if (params.get('extra') === '1') {
   const carRows = [
     ['sensor', 'batterie', 'battery', '64', { unit_of_measurement: '%' }],
@@ -54,6 +66,7 @@ if (params.get('extra') === '1') {
     ['light.garden_floodlight_timed', 'off'], ['media_player.garden_speaker', 'idle'],
   ];
   for (const [id, state, attrs] of cameraRows) add(id, state, attrs, { platform: 'tapo_control', device_id: 'cam' });
+  if(params.has('multiCamera')){devices.driveway={id:'driveway',name:'Driveway camera',area_id:'garage'};for(const [id,state,attrs] of cameraRows)add(id.replace('garden','driveway'),state,attrs,{platform:'tapo_control',device_id:'driveway'});}
 }
 const energyPrefs = { energy_sources: [
   {type:'grid',stat_energy_from:'sensor.grid_import',stat_energy_to:'sensor.grid_export',stat_rate:'sensor.grid_power'},
@@ -62,6 +75,14 @@ const energyPrefs = { energy_sources: [
 ], device_consumption:[{stat_consumption:'sensor.ev_energy',name:'EV charger'}] };
 if (params.has('energy')) {
   for(const [id,state,unit] of [['sensor.grid_power','-200','W'],['sensor.solar_power','1.2','kW'],['sensor.battery_power','-500','W'],['sensor.battery_soc','64','%'],['sensor.wallbox_power','0','W']]) add(id,state,{unit_of_measurement:unit});
+}
+if(params.has('wallbox')){
+  const old=new Date(Date.now()-15*3600000).toISOString();
+  for(const [id,e] of Object.entries(states))if(/\.vr[34]_/.test(id))e.last_updated=old;
+  states['sensor.vr3_batterie'].state='47';states['sensor.vr3_reichweite'].state='204';states['sensor.vr3_laderate'].state='64';
+  states['binary_sensor.vr3_ladt'].state='on';states['binary_sensor.vr4_ladt'].state='off';
+  states['binary_sensor.vr4_eingesteckt'].state='off';
+  states['sensor.wallbox_power'].state='10200';states['sensor.grid_power'].state='10200';states['sensor.solar_power'].state='0';states['sensor.battery_power'].state='0';
 }
 const statisticRequests = [];
 let rejectStats = false;
@@ -80,7 +101,7 @@ const hass = {
       if(rejectStats)throw new Error('Simulated statistics failure');
       const rates={'sensor.grid_import':.2,'sensor.grid_export':.1,'sensor.solar_energy':.6,'sensor.battery_out':.1,'sensor.battery_in':.2,'sensor.ev_energy':.1};
       const from=+new Date(request.start_time),to=+new Date(request.end_time),hour=request.period==='day'?86400000:3600000;
-      return Object.fromEntries(request.statistic_ids.map(id=>[id,Array.from({length:Math.max(0,Math.ceil((to-from)/hour))},(_,i)=>({start:from+i*hour,change:(rates[id]||0)*(hour/3600000)})).filter(p=>new Date(p.start).setHours(0,0,0,0)<new Date().setHours(0,0,0,0))]));
+      return Object.fromEntries(request.statistic_ids.map(id=>[id,Array.from({length:Math.max(0,Math.ceil((to-from)/hour))},(_,i)=>({start:from+i*hour,change:(rates[id]||0)*(hour/3600000)})).filter(p=>params.has('today') ? p.start<Date.now()-3600000 : new Date(p.start).setHours(0,0,0,0)<new Date().setHours(0,0,0,0))]));
     }
     return {};
   },
@@ -95,7 +116,12 @@ const hass = {
           const m = /button\.(vr[34])_(.+)/.exec(id);
           const effect = { entriegeln: ['turen', 'on'], verriegeln: ['turen', 'off'], klima_start: ['vorklimatisierung', 'on'], klima_stopp: ['vorklimatisierung', 'off'], laden_start: ['ladt', 'on'], laden_stopp: ['ladt', 'off'], limit_an: ['ladelimit', 'on'], limit_aus: ['ladelimit', 'off'] }[m?.[2]];
           if (effect) patch(`binary_sensor.${m[1]}_${effect[0]}`, effect[1]);
-        } else if (domain === 'select') patch(id, data.option);
+        } else if (domain === 'climate' && service === 'set_temperature') {
+          const {entity_id, ...targets} = data;
+          states[id] = {...states[id], attributes: {...states[id].attributes, ...targets}};
+          publish();
+        } else if (domain === 'climate' && service === 'set_hvac_mode') patch(id, data.hvac_mode);
+        else if (domain === 'select') patch(id, data.option);
         else if (service === 'turn_on' || service === 'turn_off') patch(id, service === 'turn_on' ? 'on' : 'off');
       }
     }, 350);
@@ -106,7 +132,7 @@ function patch(id, state) { states[id] = { ...states[id], state }; publish(); }
 card.setConfig(config);
 document.body.append(card);
 publish();
-window.harness = { card, calls, states, config, statisticRequests, failStatistics(value) { rejectStats = value; }, patch, configure(next) { card.setConfig(next); publish(); }, rejectNext() { rejectNext = true; }, clearCalls() { calls.length = 0; } };
+window.harness = { card, calls, states, config, statisticRequests, reassignArea(id, area_id) { entities[id]={...entities[id],area_id};hass.entities={...entities};publish(); }, failStatistics(value) { rejectStats = value; }, patch, configure(next) { card.setConfig(next); publish(); }, rejectNext() { rejectNext = true; }, clearCalls() { calls.length = 0; } };
 const churn = Number(params.get('churn')) || 0;
 if (churn) setInterval(() => { const i = Math.floor(Math.random() * 40); patch(`sensor.unrelated_${i}`, String(Number(states[`sensor.unrelated_${i}`].state) + 1)); }, 1000 / churn);
 let frames = [];

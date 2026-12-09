@@ -1,5 +1,5 @@
 import { el, connected, type Hass } from './types';
-import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate';
+import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate-card';
 import { absHumidity, absFromDewPoint, dewPoint, num, validateClimateConfig, mountFrame, applyTheme, type Frame } from './climate-data';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };

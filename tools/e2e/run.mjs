@@ -15,7 +15,7 @@ const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).
 const bundleSha256 = createHash('sha256').update(await readFile(resolve('.' + bundle))).digest('hex');
 const browser = await chromium.launch({ headless: true });
 const server = await serve();
-const report = { commit, bundle, bundleSha256, created: new Date().toISOString(), browser: browser.version(), scenarios: [], performance: [], limitations: ['Fake Home Assistant; service calls are recorded and state acknowledgements are simulated.', 'ha-card is a stub and ha-icon uses real MDI paths in a standalone stub; camera snapshots are placeholders, not real ha-camera-stream.', 'Pixel 7 is Chromium emulation, not physical Android or iOS. Performance numbers are local observations, not device benchmarks.'] };
+const report = { commit, bundle, bundleSha256, created: new Date().toISOString(), browser: browser.version(), scenarios: [], performance: [], limitations: ['Fake Home Assistant; service calls are recorded and state acknowledgements are simulated.', 'ha-card is a stub and ha-icon uses real MDI paths in a standalone stub; camera snapshots are placeholders, not real ha-camera-stream.', 'Android and iPhone profiles are Chromium emulation, not physical devices or Safari. Performance numbers are local observations, not device benchmarks.'] };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function poll(read, predicate, message) {
   const end = Date.now() + 5000;
@@ -42,6 +42,64 @@ async function reveal(page, locator) {
   await page.mouse.move(5, 5);
   await page.mouse.wheel(0, delta);
   await poll(() => locator.evaluate(e => { const r = e.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), Boolean, 'Card scrolls into viewport');
+}
+
+async function climateScenario(name, options) {
+  const context = await browser.newContext(options);
+  try {
+    const page = await context.newPage();
+    await page.goto(server.url + '/?climate=1&nolens=1' + bundleQuery);
+    await page.waitForFunction(() => window.harness?.ready);
+    const home = page.locator('flatwhite-home-card');
+    const ac = home.locator('[data-entity="climate.living_ac"]');
+    const pump = home.locator('[data-entity="climate.kitchen_pump"]');
+    await reveal(page, pump);
+    assert.equal(await pump.getByRole('button', {name:'Auto'}).getAttribute('aria-pressed'), 'true');
+    const heatUp = 'button[aria-label="Raise Heat pump heating target"]';
+    const coolDown = 'button[aria-label="Lower Heat pump cooling target"]';
+    assert(await pump.locator(heatUp).isVisible());
+    assert(await pump.locator(coolDown).isVisible());
+    // Exercise two taps in the same debounce window regardless of runner speed.
+    await pump.evaluate((tile, selectors) => {
+      for (const selector of selectors) tile.querySelector(selector).click();
+    }, [heatUp, coolDown]);
+    const rangeCall = await poll(
+      async () => (await callLog(page)).filter(call => call.service === 'set_temperature'),
+      calls => calls.length > 0, 'Expected one batched range change',
+    );
+    assert.deepEqual(rangeCall, [{domain:'climate', service:'set_temperature', data:{
+      entity_id:'climate.kitchen_pump', target_temp_low:19.5, target_temp_high:23.5,
+    }}]);
+
+    await clear(page);
+    await reveal(page, ac);
+    // Navigate in the same frame as the taps, before the debounce can elapse.
+    await page.evaluate(() => {
+      const root = harness.card.shadowRoot;
+      const raise = root.querySelector('[data-entity="climate.living_ac"] button[aria-label="Raise AC temperature"]');
+      raise.click();
+      raise.click();
+      [...root.querySelectorAll('.dock button')].find(button => button.textContent.includes('Living room')).click();
+    });
+    await text(ac.locator('.climate-target-value').first(), '23°');
+    const singleCall = await poll(
+      async () => (await callLog(page)).filter(call => call.service === 'set_temperature'),
+      calls => calls.length > 0, 'Expected the setpoint after room navigation',
+    );
+    assert.deepEqual(singleCall, [{domain:'climate', service:'set_temperature', data:{
+      entity_id:'climate.living_ac', temperature:23,
+    }}]);
+    await reveal(page, ac);
+    await ac.getByRole('button', {name:'Turn AC off'}).click();
+    await poll(async () => (await callLog(page)).find(call => call.service === 'set_hvac_mode'),
+      Boolean, 'Expected power to fall back to HVAC off');
+    assert.deepEqual((await callLog(page)).at(-1).data, {entity_id:'climate.living_ac', hvac_mode:'off'});
+    report.scenarios.push({name, result:'passed', checks:[
+      'paired Auto setpoints', 'batched setpoint survives room navigation', 'power fallback for mode-only devices',
+    ]});
+  } finally {
+    await context.close();
+  }
 }
 
 async function functional(name, options) {
@@ -75,7 +133,7 @@ async function functional(name, options) {
   assert.equal(await car.locator('.car img').getAttribute('data-photo'), '/local/stellantis_vehicles/vr3.png');
   await fleet.getByRole('tab', {name:'Family car',exact:true}).click();
   await text(car.locator('h2'), 'Family car');
-  if (name === 'pixel7') {
+  if (name === 'android') {
     const cdp = await context.newCDPSession(page);
     async function swipe(dx, dy) {
       const box = await car.locator('.car').boundingBox();
@@ -194,6 +252,13 @@ async function energyScenario(name, options) {
   await text(energy.locator('.flow-home .flow-value'),'500 W');
   assert.equal(await energy.locator('.controls').evaluate(e=>{const box=e.getBoundingClientRect();return [...e.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=box.left-1&&r.right<=box.right+1;});}),true,'All period controls fit inside the card');
   await text(energy.locator('.flow-battery .flow-direction'),'Charging · 64%');
+  await page.evaluate(()=>{harness.patch('sensor.grid_power','200');harness.patch('sensor.wallbox_power','1000');});
+  await poll(()=>energy.locator('.energy-flow').evaluate(e=>e.classList.contains('flow-visible')),Boolean,'Flow enters viewport');
+  assert.equal(await energy.locator('.flow-line.battery').evaluate(e=>getComputedStyle(e).animationDirection),'reverse','Charging motion flows away from home');
+  assert.equal(await energy.locator('.flow-line.charger').evaluate(e=>getComputedStyle(e).animationDirection),'normal','EV motion flows along home-to-charger path');
+  assert.equal(await energy.locator('.flow-line.charger').getAttribute('marker-end'),'url(#energy-arrow)');
+  await page.evaluate(()=>harness.patch('sensor.grid_power','-200'));
+  assert.equal(await energy.locator('.flow-line.solarBattery').getAttribute('hidden'),null,'Solar directly charges battery with no grid import');
   await poll(()=>energy.locator('.flow-totals dd').count(),n=>n===8,'Source totals load');
   await text(home.locator('[data-key="energy-export"]'),'Exporting to the grid');
   await screenshot(energy,`${name}-energy-day`);
@@ -222,15 +287,138 @@ async function energyScenario(name, options) {
   await configure(page,{energy:{flow:{solar:'sensor.solar_power'}}});
   await text(energy.locator('.flow-battery .flow-value'),'Unavailable');
   await text(energy.locator('.flow-battery .flow-direction'),'64%');
+  await page.evaluate(() => {
+    harness.patch('sensor.grid_power', '400');
+    harness.patch('sensor.solar_power', '0.036');
+    harness.patch('sensor.battery_power', '-36');
+  });
+  const flow = {solar:'sensor.solar_power', battery:'sensor.battery_power'};
+  await configure(page, {energy:{flow:{...flow, battery_charge_source:'solar'}}});
+  await text(energy.locator('.flow-home .flow-value'), '400 W');
+  const direct = energy.locator('.flow-line.solarBattery');
+  const battery = energy.locator('.flow-line.battery');
+  const solar = energy.locator('.flow-line.solar');
+  assert.equal(await direct.getAttribute('marker-end'), 'url(#energy-arrow)');
+  assert.equal(await battery.getAttribute('marker-start'), 'none');
+  assert.equal(await solar.getAttribute('marker-end'), 'none');
+  await page.evaluate(() => harness.patch('sensor.battery_power', '-60'));
+  assert.equal(await direct.getAttribute('marker-end'), 'url(#energy-arrow)');
+  assert.equal(await battery.getAttribute('marker-start'), 'url(#energy-arrow)');
+
+  await configure(page, {energy:{flow:{...flow, battery_charge_source:'auto'}}});
+  assert.equal(await direct.getAttribute('hidden'), '');
+  await page.evaluate(() => harness.patch('sensor.grid_power', '0'));
+  assert.equal(await direct.getAttribute('hidden'), null);
+  await configure(page, {energy:{flow:{...flow, battery_charge_source:'grid'}}});
+  assert.equal(await direct.getAttribute('hidden'), '');
+  assert.equal(await battery.getAttribute('marker-start'), 'url(#energy-arrow)');
   await configure(page,{discover:false,energy:{statistic:'sensor.grid_import',flow:{battery_level:'sensor.battery_soc'}}});
   await text(energy.locator('.flow-battery .flow-value'),'Unavailable');
   await text(energy.locator('.flow-battery .flow-direction'),'64%');
-  report.scenarios.push({name:`${name}-energy`,result:'passed',checks:['Energy settings discovery with partial YAML','live signs and units','matching period totals including devices','Day/Week/Month','offline/missing readings','statistics error recovery','no horizontal overflow']});
+  report.scenarios.push({name:`${name}-energy`,result:'passed',checks:['Energy settings discovery with partial YAML','live signs and units','battery charge source routes','matching period totals including devices','Day/Week/Month','offline/missing readings','statistics error recovery','no horizontal overflow']});
+  await context.close();
+}
+
+async function feedbackScenario(name, options) {
+  const context=await browser.newContext({...options,timezoneId:'Europe/Dublin',locale:'en-IE'});
+  const page=await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-12-06T12:00:00Z'));
+  await page.goto(`${server.url}/?extra=1&multiCamera=1&energy=1&today=1${bundleQuery}`);
+  const home=page.locator('flatwhite-home-card'),group=home.locator('flatwhite-camera-card').first();
+  await reveal(page,group);
+  const garden=group.locator('flatwhite-camera-card[data-camera-entity="camera.garden_hd_stream"]');
+  const driveway=group.locator('flatwhite-camera-card[data-camera-entity="camera.driveway_hd_stream"]');
+  await count(group.getByRole('tab'),2);
+  await garden.locator('.snapshot').waitFor({state:'visible'});
+  await count(driveway.locator('.snapshot'),0);
+  await group.getByRole('tab',{name:'Driveway camera',exact:true}).click();
+  await driveway.locator('.snapshot').waitFor({state:'visible'});
+  await count(garden.locator('.snapshot'),0);
+  await clear(page);await driveway.getByRole('button',{name:'Pan left',exact:true}).click();
+  assert.equal((await callLog(page)).at(-1).data.entity_id,'button.driveway_move_left');
+  await screenshot(group,`${name}-camera-tabs`);
+  if(options.hasTouch){
+    const cdp=await context.newCDPSession(page),box=await driveway.locator('.view').boundingBox();
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+35,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+75,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await poll(()=>group.getByRole('tab',{name:'Garden camera',exact:true}).getAttribute('aria-selected'),v=>v==='true','Native camera swipe selects previous tab');
+    await count(driveway.locator('.snapshot'),0);
+  }
+  await configure(page,{camera:[{prefix:'garden'},{entity:'camera.driveway_hd_stream'}],camera_layout:'grid'});
+  await reveal(page,group);
+  await count(group.locator('.camera-grid'),1);
+  await count(group.getByRole('tab'),0);
+  await text(group.locator('h2').first(),'Garden camera');
+  await text(group.locator('h2').last(),'Driveway camera');
+  await screenshot(group,`${name}-camera-grid`);
+  await home.locator('.nav-item').filter({hasText:'Living room'}).click();
+  await text(group.locator('h2'),'Garden camera');
+  await count(home.locator('flatwhite-camera-card'),1);
+  await home.locator('.nav-item').filter({hasText:'Garage'}).click();
+  await text(group.locator('h2'),'Driveway camera');
+  await count(home.locator('flatwhite-camera-card'),1);
+  await reveal(page,group);await clear(page);
+  await group.getByRole('button',{name:'Pan left',exact:true}).click();
+  assert.equal((await callLog(page)).at(-1).data.entity_id,'button.driveway_move_left','Room page targets only its camera');
+  await page.evaluate(()=>harness.reassignArea('camera.driveway_hd_stream','kitchen'));
+  await count(home.locator('flatwhite-camera-card'),0);
+  await home.locator('.nav-item').filter({hasText:'Kitchen'}).click();
+  await text(group.locator('h2'),'Driveway camera');
+  await page.evaluate(()=>harness.reassignArea('camera.driveway_hd_stream',undefined));
+  await count(home.locator('flatwhite-camera-card'),0);
+  await home.locator('.nav-item').filter({hasText:'Overview'}).click();
+  await count(group.locator('h2'),2);
+  const energy=home.locator('flatwhite-energy-card');
+  await reveal(page,energy);
+  await text(energy.locator('.when'),'Today so far');
+  await energy.getByRole('button',{name:'Earlier',exact:true}).click();
+  await text(energy.locator('.when'),'Yesterday');
+  assert.equal(await energy.getByRole('button',{name:'Later',exact:true}).isEnabled(),true);
+  await energy.getByRole('button',{name:'Later',exact:true}).click();
+  await text(energy.locator('.when'),'Today so far');
+  report.scenarios.push({name:`${name}-feedback`,result:'passed',checks:['two cameras discovered','inactive camera snapshot removed','selected camera control isolation','prefix/entity shorthand','grid layout','room camera filtering and isolated controls','today available and yesterday navigable']});
+  await context.close();
+}
+
+async function wallboxScenario(name,options){
+  const context=await browser.newContext({...options,timezoneId:'Europe/Dublin',locale:'en-IE'}),page=await context.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(`${server.url}/?extra=1&energy=1&wallbox=1&device=car1&churn=20${bundleQuery}`);
+  const home=page.locator('flatwhite-home-card'),fleet=home.locator('flatwhite-tesla-card').first();
+  const panels=fleet.locator('flatwhite-tesla-card[role=tabpanel]'),first=panels.nth(0),second=panels.nth(1);
+  await text(first.locator('.wallbox'),'Charging · 10.2 kW (wallbox)');
+  await text(first.locator('.status'),'Last update 15h ago');await text(first.locator('.charge'),'Last reported charging');
+  assert.equal(await first.locator('.level').textContent(),'47');
+  await text(home.locator('[data-key=tesla]'),'Charging');
+  assert.equal(await first.locator('.car').evaluate(e=>e.classList.contains('charging')),true);
+  await screenshot(fleet,`${name}-wallbox`);
+  await page.evaluate(()=>harness.patch('sensor.wallbox_power','0'));
+  await text(first.locator('.wallbox'),'Wallbox · 0 W');await count(home.locator('[data-key=tesla]'),0);
+  await page.evaluate(()=>harness.patch('sensor.wallbox_power','unavailable'));
+  assert.equal(await first.locator('.wallbox').evaluate(e=>e.hidden),true);
+  await page.evaluate(()=>{harness.patch('sensor.wallbox_power','10200');harness.patch('binary_sensor.vr4_eingesteckt','on');});
+  assert.equal(await first.locator('.wallbox').evaluate(e=>e.hidden),true,'Two plugged cars are ambiguous');
+  await page.evaluate(()=>harness.patch('binary_sensor.vr3_eingesteckt','off'));
+  await fleet.getByRole('tab',{name:'Family car',exact:true}).click();
+  await text(second.locator('.wallbox'),'10.2 kW');await text(second.locator('.status'),'Last update 15h ago');
+  await text(home.locator('[data-key=tesla]'),'Family car');
+  await reveal(page,fleet);await clear(page);
+  const stop=second.getByRole('button',{name:'Charging',exact:true});await stop.click();
+  await second.getByRole('button',{name:'Tap again to stop charging',exact:true}).click();
+  assert.equal((await callLog(page)).at(-1).data.entity_id,'button.vr4_laden_stopp');
+  await page.evaluate(()=>harness.patch('binary_sensor.vr3_eingesteckt','on'));
+  await configure(page,{car:{device:'car1',charger:'sensor.wallbox_power'},energy:{flow:{charger:'sensor.wallbox_power'}}});
+  await text(first.locator('.wallbox'),'10.2 kW');assert.equal(await second.locator('.wallbox').evaluate(e=>e.hidden),true,'Explicit association belongs to the device');
+  assert.deepEqual(errors,[]);
+  report.scenarios.push({name:`${name}-wallbox`,result:'passed',checks:['stale car readings retain age','live wallbox charging and activity','zero/unavailable fallback','ambiguous association suppressed','shared wallbox transfers to one connected car','stop targets selected car','explicit association per device']});
   await context.close();
 }
 
 async function privacyOnLoad() {
-  const context = await browser.newContext({ ...devices['Pixel 7'] });
+  const context = await browser.newContext({ ...devices['Pixel 10 Pro'] });
   const page = await context.newPage();
   await page.goto(`${server.url}/?extra=1&privacy=1&device=car2${bundleQuery}`);
   const camera = page.locator('flatwhite-camera-card');
@@ -243,7 +431,7 @@ async function privacyOnLoad() {
 }
 
 async function performance(churn, nolens) {
-  const context = await browser.newContext({ ...devices['Pixel 7'], timezoneId: 'Europe/Dublin' });
+  const context = await browser.newContext({ ...devices['Pixel 10 Pro'], timezoneId: 'Europe/Dublin' });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -254,7 +442,7 @@ async function performance(churn, nolens) {
   await page.waitForTimeout(500);
   const lensCount = await page.locator('.lensed').count();
   assert(nolens ? lensCount === 0 : lensCount > 0, `Refraction variant mismatch: ${lensCount}`);
-  const label = `pixel7-cpu4-churn${churn}-${nolens ? 'nolens' : 'lens'}${process.argv.includes('--energy-perf')?'-energy':''}`;
+  const label = `pixel10pro-cpu4-churn${churn}-${nolens ? 'nolens' : 'lens'}${process.argv.includes('--energy-perf')?'-energy':''}`;
   await browser.startTracing(page, { path: `${output}/${label}.trace.json`, categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline.invalidationTracking', 'blink', 'cc', 'toplevel'] });
   await page.evaluate(energy=>{if(!energy)scrollTo(0,0);harness.resetFrames();},process.argv.includes('--energy-perf'));
   const before = await cdp.send('Performance.getMetrics');
@@ -292,10 +480,17 @@ async function performance(churn, nolens) {
 try {
   if (!process.argv.includes('--perf-only')) {
     await functional('desktop', { viewport: { width: 1280, height: 900 } });
-    await functional('pixel7', devices['Pixel 7']);
+    await functional('android', devices['Pixel 10 Pro']);
+    await functional('iphone', devices['iPhone 17 Pro']);
     await privacyOnLoad();
+    await wallboxScenario('desktop',{viewport:{width:1280,height:900}});
+    await wallboxScenario('android',devices['Pixel 10 Pro']);
+    await feedbackScenario('desktop',{viewport:{width:1280,height:900}});
+    await feedbackScenario('android',devices['Pixel 10 Pro']);
     await energyScenario('desktop',{viewport:{width:1280,height:900}});
-    await energyScenario('pixel7',devices['Pixel 7']);
+    await energyScenario('android',devices['Pixel 10 Pro']);
+    await climateScenario('desktop-climate', {viewport:{width:1280,height:900}});
+    await climateScenario('android-climate', devices['Pixel 10 Pro']);
     await energyScenario('compact-dark',{viewport:{width:320,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   }
   if (!process.argv.includes('--functional-only')) for (const churn of [0, 20]) for (const nolens of [false, true]) await performance(churn, nolens);

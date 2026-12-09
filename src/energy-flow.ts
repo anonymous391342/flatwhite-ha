@@ -24,7 +24,11 @@ export class EnergyFlow {
     const map = el('div', 'flow-map');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 360 300'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true');
-    for (const [key, d] of [['solar', 'M180 66 C180 78 180 85 180 96'], ['grid', 'M96 150 C112 150 113 150 126 150'], ['battery', 'M264 150 C248 150 247 150 234 150'], ['charger', 'M180 204 C180 215 180 222 180 234']]) {
+    const defs=document.createElementNS(svg.namespaceURI,'defs');
+    const marker=document.createElementNS(svg.namespaceURI,'marker');
+    for(const [name,value] of Object.entries({id:'energy-arrow',viewBox:'0 0 6 6',refX:'5',refY:'3',markerWidth:'5',markerHeight:'5',orient:'auto-start-reverse'}))marker.setAttribute(name,value);
+    const arrow=document.createElementNS(svg.namespaceURI,'path');arrow.setAttribute('d','M0 0 L6 3 L0 6');arrow.setAttribute('fill','context-stroke');marker.append(arrow);defs.append(marker);svg.append(defs);
+    for (const [key, d] of [['solar', 'M180 66 C180 78 180 85 180 96'], ['grid', 'M96 150 C112 150 113 150 126 150'], ['battery', 'M264 150 C248 150 247 150 234 150'], ['charger', 'M180 204 C180 215 180 222 180 234'], ['solarBattery', 'M206 46 C264 46 294 64 294 114']]) {
       const p = document.createElementNS(svg.namespaceURI, 'path') as SVGPathElement; p.setAttribute('d', d); p.setAttribute('class', `flow-line ${key}`); svg.append(p); this.paths[key] = p;
     }
     map.append(svg);
@@ -39,6 +43,7 @@ export class EnergyFlow {
     this.nodes.note.setAttribute('aria-live', 'polite');
     this.nodes.retry = el('button', 'retry', 'Try again'); (this.nodes.retry as HTMLButtonElement).type = 'button'; this.nodes.retry.hidden = true;
     this.nodes.retry.addEventListener('click', () => { this.cache.delete(`${this.from}-${this.to}`); this.renderTotals(); });
+    this.nodes.head = head; this.nodes.map = map;
     this.element.append(head, map, this.nodes.period, this.nodes.totals, this.nodes.note, this.nodes.retry);
   }
   destroy() { this.generation++; this.cache.clear(); this.observer?.disconnect();this.observer=undefined;document.removeEventListener('visibilitychange',this.visibility);this.listening=false; }
@@ -48,25 +53,46 @@ export class EnergyFlow {
     const sig = JSON.stringify(config.sources);
     if (sig !== this.signature) { this.signature = sig; this.generation++; this.cache.clear(); }
     const live = liveEnergy(hass, config), s = config.sources, f = config.flow;
+    const chargeSource = f?.battery_charge_source;
+    // Auto only draws direct charging when the grid is not importing. An explicit
+    // solar installation can also use its solar power while the house imports.
+    const routeSolar = chargeSource === 'solar' || (chargeSource !== 'grid' && live.grid !== undefined && live.grid <= 0);
+    const solarToBattery = routeSolar && live.solar !== undefined && live.solar > 10 &&
+      live.battery !== undefined && live.battery < -10 ? Math.min(live.solar, -live.battery) : 0;
+    this.renderPath('solarBattery', solarToBattery, solarToBattery > 0);
+    let anyLive = false;
     setText(this.nodes.status, hass.connection?.connected === false ? 'Offline' : 'Live readings');
     for (const key of ['solar', 'grid', 'home', 'battery', 'charger'] as const) {
       const show = key === 'home' || key === 'grid' || key === 'solar' && !!(s?.solar.length || f?.solar) || key === 'battery' && !!(s?.charge.length || s?.discharge.length || f?.battery || f?.battery_level) || key === 'charger' && !!f?.charger;
       const node = this.nodes[key]; node.hidden = !show;
       const value = live[key];
+      if (show && (value !== undefined || key === 'battery' && live.level !== undefined)) anyLive = true;
       setText(node.querySelector('.flow-value')!, powerLabel(value, hass.locale?.language));
       let direction = '';
       if(key==='battery'){const state=value===undefined?'':value < -10?'Charging':value > 10?'Discharging':'Idle';direction=[state,live.level!==undefined?`${Math.round(live.level)}%`:''].filter(Boolean).join(' · ');}
       else if(key==='grid'&&value!==undefined)direction=value < -10?'Exporting':value > 10?'Importing':'Idle';
       setText(node.querySelector('.flow-direction')!, direction);
       if (key !== 'home') {
-        const path = this.paths[key]; path.toggleAttribute('hidden', !show);
-        path.classList.toggle('running', value !== undefined && Math.abs(value) > 10);
-        setAttr(path, 'data-direction', value !== undefined && value < 0 ? 'reverse' : 'forward');
+        let routed = value;
+        if (value !== undefined && key === 'solar') routed = value - solarToBattery;
+        if (value !== undefined && key === 'battery') routed = value + solarToBattery;
+        this.renderPath(key, routed, show, value);
       }
       const entity = key === 'grid' ? config.power : key === 'home' ? undefined : key === 'battery' ? f?.battery : f?.[key];
       (node as HTMLButtonElement).disabled = !entity;
     }
+    this.nodes.head.hidden = this.nodes.map.hidden = !anyLive;
     this.renderTotals();
+  }
+  private renderPath(key: string, value: number | undefined, show: boolean, direction = value) {
+    const path = this.paths[key];
+    const running = show && value !== undefined && Math.abs(value) > 10;
+    const reverse = direction !== undefined && direction < 0;
+    path.toggleAttribute('hidden', !show);
+    path.classList.toggle('running', running);
+    setAttr(path, 'data-direction', reverse ? 'reverse' : 'forward');
+    setAttr(path, 'marker-start', running && reverse ? 'url(#energy-arrow)' : 'none');
+    setAttr(path, 'marker-end', running && !reverse ? 'url(#energy-arrow)' : 'none');
   }
   private renderTotals() {
     const hass = this.hass, sources = this.config.sources;
@@ -94,13 +120,18 @@ export class EnergyFlow {
       if (sources.discharge.length) rows.push(['Battery discharged', energy(result.discharge)]);
       if (sources.charge.length) rows.push(['Battery charged', energy(result.charge)]);
       rows.push(['Self-sufficiency (estimated)', result.sufficiency === undefined ? 'Not available' : `${Math.round(result.sufficiency)}%`]);
-      rows.push(...result.devices.map(d => [d.name, energy(d.value)] as [string, string]));
+      for (const device of result.devices) {
+        const name = device.name === device.statistic
+          ? hass.states[device.statistic]?.attributes.friendly_name || device.name
+          : device.name;
+        rows.push([name, energy(device.value)]);
+      }
     }
     // Keep the definition rows and values stable while unrelated HA states churn.
     const names = rows.map(r => r[0]).join('\u0000');
     if (n.totals.dataset.rows !== names) { n.totals.dataset.rows = names; n.totals.replaceChildren(...rows.flatMap(([label]) => [el('dt', '', label), el('dd')])); }
     rows.forEach(([, value], i) => setText(n.totals.children[i * 2 + 1], value));
-    setText(n.note, entry.error ? `Couldn’t read the source totals: ${entry.error}` : entry.pending ? 'Reading energy sources…' : result && !result.aligned ? 'Waiting for matching source readings before calculating home consumption.' : sources.devices.length ? 'Device readings are part of home consumption, not added to it.' : 'Self-sufficiency estimates the share supplied without direct grid import.');
+    setText(n.note, entry.error ? `Couldn’t read the source totals: ${entry.error}` : entry.pending ? 'Reading energy sources…' : result && !result.aligned ? 'Waiting for matching source readings before calculating home consumption.' : result?.assumedSolarZero ? 'Solar before its first reading is treated as zero for this estimate.' : sources.devices.length ? 'Device readings are part of home consumption, not added to it.' : 'Self-sufficiency estimates the share supplied without direct grid import.');
     n.retry.hidden = !entry.error;
   }
   private async fetch(sources: EnergySources, key: string, from: number, to: number, generation: number) {

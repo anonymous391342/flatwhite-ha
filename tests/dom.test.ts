@@ -451,6 +451,33 @@ describe('Appliance cards: an identical update changes no DOM node', async () =>
       ent('select.robo_suction_level', 'strong', { options: ['quiet', 'standard', 'strong', 'turbo'] }),
     ])).toBe(0);
   });
+  test('Vacuum keeps its own report separate from command failures', async () => {
+    const { FlatwhiteVacuumCard } = await import('../src/vacuum');
+    const card = mount<any>(FlatwhiteVacuumCard);
+    card.setConfig({entity:'vacuum.robo'});
+    document.body.append(card);
+    const states = {
+      'vacuum.robo': {entity_id:'vacuum.robo', state:'paused', attributes:{}},
+      'sensor.robo_error': {entity_id:'sensor.robo_error', state:'water_tank_dry', attributes:{}},
+    };
+    const hass = {states, callService:async () => {throw Error('offline');}};
+    card.hass = hass;
+    const root = card.shadowRoot as ShadowRoot;
+    const chip = root.querySelector<HTMLElement>('.issue')!;
+    const error = root.querySelector<HTMLElement>('.error')!;
+    expect(chip.hidden).toBe(false);
+    expect(chip.textContent).toBe('Water tank dry');
+    expect(chip.querySelector('ha-icon')?.getAttribute('icon')).toBe('mdi:water-off-outline');
+    expect(error.hidden).toBe(true);
+    root.querySelector<HTMLButtonElement>('.primary')!.click();
+    await settle();
+    expect(error.textContent).toContain("The vacuum didn't respond");
+    expect(chip.textContent).toBe('Water tank dry');
+    states['sensor.robo_error'].state = 'None';
+    card.hass = {...hass};
+    expect(chip.hidden).toBe(true);
+    expect(error.hidden).toBe(false);
+  });
   test('3D printer', async () => {
     const { FlatwhitePrinterCard } = await import('../src/printer');
     expect(await identical(FlatwhitePrinterCard, { prefix: 'p1s' }, [
@@ -468,8 +495,35 @@ describe('Appliance cards: an identical update changes no DOM node', async () =>
 });
 
 describe('bindPhoto', async () => {
-  const { bindPhoto } = await import('../src/photos');
+  const { bindFirstPhoto, bindPhoto } = await import('../src/photos');
   const remember = (ratios: Record<string, number>) => localStorage.setItem('flatwhite-photo-ratios', JSON.stringify(ratios));
+  test('tries model photos first and ignores results from an older binding', async () => {
+    const original = globalThis.Image;
+    const pending = new Map<string, Probe>();
+    class Probe {
+      onload?: () => void;
+      onerror?: () => void;
+      set src(url: string) { pending.set(url, this); }
+    }
+    globalThis.Image = Probe as unknown as typeof Image;
+    try {
+      remember({});
+      const img = document.createElement('img'), fallback = document.createElement('span');
+      bindFirstPhoto(img, ['/p/model.webp', '/p/generic.webp'], fallback);
+      expect(pending.has('/p/generic.webp')).toBe(false);
+      pending.get('/p/model.webp')!.onerror!();
+      await settle();
+      expect(fallback.hidden).toBe(false);
+      expect(pending.has('/p/generic.webp')).toBe(true);
+      bindFirstPhoto(img, ['/p/other.webp'], fallback);
+      pending.get('/p/other.webp')!.onload!();
+      await settle();
+      pending.get('/p/generic.webp')!.onload!();
+      await settle();
+      expect(img.getAttribute('src')).toBe('/p/other.webp');
+      expect(fallback.hidden).toBe(true);
+    } finally { globalThis.Image = original; }
+  });
   test("a photo seen before takes its box at once, so loading it can't change the card's height", () => {
     remember({ '/p/car.webp': 2.5 });
     const img = document.createElement('img'), fallback = document.createElement('span');

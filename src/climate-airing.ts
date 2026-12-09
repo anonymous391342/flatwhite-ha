@@ -1,6 +1,6 @@
 import { el, connected, type Hass } from './types';
 import { layoutButtons } from './climate-data';
-import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate';
+import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate-card';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import airing from './climate-airing.css' with { type: 'text' };

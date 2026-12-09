@@ -1,5 +1,5 @@
 import { el, button, type Hass } from './types';
-import type { ClimateConfig } from './climate';
+import type { ClimateConfig } from './climate-card';
 
 export interface Point {
   t: number;
