@@ -76,7 +76,7 @@ h3 { margin: 0; font-size: 14px; font-weight: 650; }
 @media (hover: hover) { .pin:hover .pin-label { opacity: 1; } }
 @media (hover: hover) { .pin:not(.selected):hover .pin-label { color: var(--fg); background: var(--raised); } }
 .pin:disabled { cursor: default; opacity: .5; }
-.clear { -webkit-appearance: none; appearance: none; border: 0; background: var(--well); color: var(--fg); font-size: 12px; font-weight: 650; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+.clear { -webkit-appearance: none; appearance: none; border: 0; background: var(--well); color: var(--fg); font-size: 12px; font-weight: 650; line-height: 16px; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
 .map img[hidden] { display: none; }
 .map-empty { display: grid; justify-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .map-empty[hidden] { display: none; }
@@ -87,7 +87,7 @@ h3 { margin: 0; font-size: 14px; font-weight: 650; }
 }
 .progress[hidden] { display: none; }
 
-.rooms-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.rooms-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 26px; }
 .hint { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rooms { display: flex; flex-wrap: wrap; gap: 7px; }
 .room {
