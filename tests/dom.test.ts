@@ -521,7 +521,7 @@ describe('bindPhoto', async () => {
       await settle();
       pending.get('/p/generic.webp')!.onload!();
       await settle();
-      expect(img.getAttribute('src')).toBe('/p/other.webp');
+      expect(img.getAttribute('src')).toMatch(/^\/p\/other\.webp\?v=\d+$/);
       expect(fallback.hidden).toBe(true);
     } finally { globalThis.Image = original; }
   });
