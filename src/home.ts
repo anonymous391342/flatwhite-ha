@@ -121,7 +121,7 @@ export class FlatwhiteHomeCard extends HTMLElement {
     }
     if(found.placement){const ids=new Set((merged.rooms||[]).map(r=>r.id));this.foundPlacement=Object.fromEntries(Object.entries(found.placement).filter(([,room])=>ids.has(room as string)));merged.placement={...this.foundPlacement,...user.placement};}
     if(merged.eink?.prefix){const canvas=`media_player.${merged.eink.prefix}`;merged.media=merged.media?.filter(m=>m.entity!==canvas);}
-    return merged;
+    return this.withChargers(merged,user);
   }
   private withChargers(merged:HomeConfig,user:HomeConfig){
     if(!merged.tesla||!this.data)return merged;

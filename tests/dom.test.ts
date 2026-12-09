@@ -503,7 +503,8 @@ describe('bindPhoto', async () => {
     class Probe {
       onload?: () => void;
       onerror?: () => void;
-      set src(url: string) { pending.set(url, this); }
+      // The fork adds a ?v= cache-buster to photo URLs; probes are keyed by the plain URL.
+      set src(url: string) { pending.set(url.replace(/\?v=\d+$/, ''), this); }
     }
     globalThis.Image = Probe as unknown as typeof Image;
     try {
