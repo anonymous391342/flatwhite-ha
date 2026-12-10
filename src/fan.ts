@@ -253,13 +253,15 @@ export class FlatwhiteFanCard extends HTMLElement {
     this.nodes.maker = el('span', 'maker', 'Dreo');
     heading.append(this.nodes.title, this.nodes.maker);
     header.append(heading);
-    // The room switch in the title bar: a room per fan (only with more than one), then the power button.
+    // The room switch in the title bar: the appearance button (shown on hover), a room per fan (only with more than one),
+    // then the power button.
+    this.nodes.settings = button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'segment settings');
     this.nodes.power = button('Turn the fan on', 'mdi:power', () => void this.power(), 'segment power');
     const tabs = el('div', 'segmented fan-tabs');
     tabs.setAttribute('role', 'group');
     tabs.setAttribute('aria-label', 'Room and power');
     this.nodes.tabs = tabs;
-    header.append(button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'), tabs);
+    header.append(tabs);
     card.append(header);
 
     // Body: the room on the left, the fan on the right
@@ -377,8 +379,9 @@ export class FlatwhiteFanCard extends HTMLElement {
     this.sheet?.showModal();
   }
 
-  private select(fan: string) {
-    if (this.preferences.selected === fan) return;
+  /** Switches to this fan, if the card holds it (also used by the overview's capsules). */
+  select(fan: string) {
+    if (this.preferences.selected === fan || !this.fans.some((f) => f.fan === fan)) return;
     this.preferences.selected = fan;
     savePrefs('flatwhite-fan', this.preferences);
     this.error = '';
@@ -416,7 +419,7 @@ export class FlatwhiteFanCard extends HTMLElement {
         b.addEventListener('click', () => this.select(x.fan));
         return b;
       });
-      return [...this.tabButtons, this.nodes.power];
+      return [this.nodes.settings, ...this.tabButtons, this.nodes.power];
     });
     for (const b of this.tabButtons) {
       const selected = b.dataset.value === f.fan;

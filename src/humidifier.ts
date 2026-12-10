@@ -1,5 +1,5 @@
 import { photo as photoUrl, bindPhoto } from './photos';
-import { el, button, connected, loadPrefs, savePrefs, type Hass } from './types';
+import { el, button, connected, loadPrefs, savePrefs, setAttr, setChildren, type Hass } from './types';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import humidifier from './humidifier.css' with { type: 'text' };
@@ -21,8 +21,13 @@ export interface HumidifierConfig {
   style?: 'signature' | 'glass';
   /** Room id this card belongs to, e.g. bedroom. The card shows on that room's page (default living_room). */
   room?: string;
-  /** Room name shown next to "Philips". Filled in by the home card from `room`. */
+  /** Room name shown next to "Philips", and on the room switch. Filled in by the home card from `room`. */
   location?: string;
+  /**
+   * Every room, for the room switch in the title bar. The home card fills this in on the overview; the card shows one
+   * room at a time, picked on the switch. With one room (or none) there is no switch.
+   */
+  rooms?: HumidifierConfig[];
 }
 
 const SPEED_LABELS: Record<string, string> = { off: 'Off', sleep: 'Sleep', medium: 'Medium', high: 'High' };
@@ -68,6 +73,8 @@ export function minutesToTarget(points: { t: number; v: number }[], now: number,
 
 /** Appearance settings are kept under this key in the browser. It predates the rename, so saved settings carry over. */
 const PREFS_KEY = 'flatwhite-humidity:';
+/** The room last picked on the room switch (its humidity sensor), kept in the browser. */
+const ROOM_KEY = 'flatwhite-humidifier';
 
 /**
  * Humidifier card for the room's humidifiers (Philips, controlled through Home Assistant).
@@ -86,6 +93,13 @@ const PREFS_KEY = 'flatwhite-humidity:';
 export class FlatwhiteHumidifierCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: HumidifierConfig = { sensor: '', humidifiers: [] };
+  /** The rooms on the switch (two or more), each a full room config; empty without a switch. */
+  private rooms: HumidifierConfig[] = [];
+  /** What the card was given, so a room picked on the switch keeps its style and name. */
+  private base: HumidifierConfig = { sensor: '', humidifiers: [] };
+  /** Whether the room was picked with Home Assistant's states at hand (to start on a running room). */
+  private pickedLive = false;
+  private roomButtons: HTMLButtonElement[] = [];
   private data?: Hass;
   private pending = false;
   private error = '';
@@ -107,6 +121,30 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
   private leaving = false;
 
   setConfig(config: HumidifierConfig) {
+    const rooms = (config.rooms ?? []).filter((r) => r.sensor && r.humidifiers?.length);
+    this.rooms = rooms.length > 1 ? rooms : [];
+    // With a switch only the card-wide settings carry over, so a room never borrows another room's target or hold.
+    this.base = this.rooms.length ? { sensor: '', humidifiers: [], style: config.style, name: config.name } : { ...config, rooms: undefined };
+    this.pickedLive = !!this.data;
+    this.useRoom(this.rooms.length ? this.pick() : config);
+  }
+
+  /**
+   * The room to show: the one picked last on this browser if it is still on the switch, else the first whose
+   * humidifiers are running, else the first.
+   */
+  private pick(): HumidifierConfig {
+    const saved = loadPrefs(ROOM_KEY).room;
+    return (
+      this.rooms.find((r) => r.sensor === saved) ??
+      this.rooms.find((r) => r.humidifiers.some((id) => this.entity(id)?.state === 'on')) ??
+      this.rooms[0]
+    );
+  }
+
+  /** Shows one room: its settings over what the card was given. */
+  private useRoom(room: HumidifierConfig) {
+    const config: HumidifierConfig = { ...this.base, ...room, style: room.style ?? this.base.style, name: room.name ?? this.base.name, rooms: undefined };
     if (!config.sensor?.startsWith('sensor.')) throw new Error('Set the room humidity sensor (sensor.…).');
     if (!Array.isArray(config.humidifiers) || !config.humidifiers.length || config.humidifiers.some((id) => !id.startsWith('humidifier.')))
       throw new Error("List the room's humidifiers (humidifier.…).");
@@ -116,6 +154,9 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     if (changed) {
       this.history = [];
       this.historyAt = 0;
+      this.starting = false;
+      this.leaving = false;
+      this.error = '';
     }
     this.ensureDOM();
     this.update();
@@ -123,6 +164,12 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
 
   set hass(value: Hass) {
     this.data = value;
+    // Picked before Home Assistant's states were here: pick again now, once, so the card can start on a running room.
+    if (this.rooms.length && !this.pickedLive) {
+      this.pickedLive = true;
+      const room = this.pick();
+      if (room.sensor !== this.config.sensor) this.useRoom(room);
+    }
     this.ensureDOM();
     this.update();
   }
@@ -233,8 +280,15 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     this.nodes.maker = el('span', 'maker', 'Philips');
     heading.append(this.nodes.title, this.nodes.maker);
     header.append(heading);
-    this.nodes.power = button('Turn humidifiers on', 'mdi:power', () => void this.power(), 'icon-button power');
-    header.append(button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'), this.nodes.power);
+    // The room switch: the appearance button (shown on hover), a room per humidifier room (only with more than one),
+    // then the power button at its end.
+    this.nodes.settings = button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'segment settings');
+    this.nodes.power = button('Turn humidifiers on', 'mdi:power', () => void this.power(), 'segment power');
+    const rooms = el('div', 'segmented room-switch');
+    rooms.setAttribute('role', 'group');
+    rooms.setAttribute('aria-label', 'Room and power');
+    this.nodes.rooms = rooms;
+    header.append(rooms);
     card.append(header);
 
     // Body: reading on the left, photo on the right
@@ -367,7 +421,9 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
 
     this.nodes.card.className = `humidifier ${dark ? 'dark' : 'light'} ${this.cardStyle === 'glass' ? 'glass' : 'signature'}`;
     this.nodes.title.textContent = this.config.name || 'Humidifier';
-    this.nodes.maker.textContent = this.config.location ? `Philips · ${this.config.location}` : 'Philips';
+    // With the switch the room is on it, so the maker line drops it.
+    this.nodes.maker.textContent = this.config.location && !this.rooms.length ? `Philips · ${this.config.location}` : 'Philips';
+    this.renderRooms();
 
     const photo = this.nodes.photo as HTMLImageElement;
     bindPhoto(photo, photoUrl(this.config.photo || 'humidifier.webp'));
@@ -495,6 +551,43 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     }
   }
 
+  /** The room switch: each room with a dot while its humidifiers run, then the power button. */
+  private renderRooms() {
+    const multi = this.rooms.length > 1;
+    const name = (r: HumidifierConfig) => r.location || r.name || r.sensor.replace(/^sensor\./, '').replace(/_/g, ' ');
+    setChildren(this.nodes.rooms, multi ? this.rooms.map((r) => r.sensor + '=' + name(r)).join() : 'single', () => {
+      this.roomButtons = (multi ? this.rooms : []).map((r) => {
+        const b = el('button', 'segment tab');
+        b.type = 'button';
+        b.dataset.value = r.sensor;
+        const dot = el('span', 'run');
+        dot.setAttribute('aria-hidden', 'true');
+        b.append(dot, el('span', '', name(r)));
+        b.title = `Show the humidifier in ${name(r)}`;
+        b.addEventListener('click', () => this.selectRoom(r.sensor));
+        return b;
+      });
+      return [this.nodes.settings, ...this.roomButtons, this.nodes.power];
+    });
+    for (const b of this.roomButtons) {
+      const room = this.rooms.find((r) => r.sensor === b.dataset.value);
+      const selected = b.dataset.value === this.config.sensor;
+      b.classList.toggle('selected', selected);
+      setAttr(b, 'aria-pressed', String(selected));
+      b.classList.toggle('running', !!room?.humidifiers.some((id) => this.entity(id)?.state === 'on'));
+      // A command for this room (Filter drying takes several steps) finishes before the card moves to another.
+      b.disabled = this.pending && !selected;
+    }
+  }
+
+  /** Switches to the room with this humidity sensor, if it is on the switch (also used by the overview's capsules). */
+  selectRoom(sensor: string) {
+    const room = this.rooms.find((r) => r.sensor === sensor);
+    if (!room || this.pending || sensor === this.config.sensor) return;
+    savePrefs(ROOM_KEY, { room: sensor });
+    this.useRoom(room);
+  }
+
   private mark(name: 'water', state: string, label: string) {
     this.nodes[name + 'Dot'].dataset.state = state;
     this.nodes[name + 'Indicator'].title = label;
@@ -512,6 +605,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     hass
       .callWS({ type: 'history/history_during_period', start_time: start, entity_ids: [id], minimal_response: true, no_attributes: true })
       .then((result: any) => {
+        if (id !== this.config.sensor) return; // the room changed while this was loading
         this.history = (result?.[id] ?? [])
           .map((row: any) => ({
             t: typeof row.lu === 'number' ? row.lu * 1000 : Date.parse(row.last_changed ?? row.last_updated),

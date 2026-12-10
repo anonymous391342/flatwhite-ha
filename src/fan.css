@@ -94,3 +94,14 @@ footer { align-items: center; }
   .chip span { display: none; }
   .pips { max-width: none; }
 }
+
+/* The appearance button at the start of the room switch: folded away (no width, no gap) until the card is hovered or
+ * has focus, then it slides open. Always there on touch screens, which cannot hover. */
+.fan-tabs .settings {
+  flex: none; width: 0; padding: 0; margin: 0 -2px 0 0; overflow: hidden; opacity: 0; border-color: transparent; background: transparent;
+  transition: width .28s cubic-bezier(.2, .8, .2, 1), margin .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+}
+.fan-tabs .settings ha-icon { --mdc-icon-size: 17px; flex: none; }
+:host(:hover) .fan-tabs .settings, :host(:focus-within) .fan-tabs .settings { width: 33px; margin-right: 0; opacity: 1; }
+@media (hover: none) { .fan-tabs .settings { width: 33px; margin-right: 0; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fan-tabs .settings { transition: none; } }

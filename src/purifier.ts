@@ -36,7 +36,15 @@ export interface PurifierConfig {
   location?: string;
   /** Sample readings instead of the device's own. On by default until the fan entity exists in Home Assistant. */
   demo?: boolean;
+  /**
+   * Every purifier, for the room switch in the title bar. The home card fills this in on the overview; the card shows
+   * one purifier at a time, picked on the switch. With one purifier (or none) there is no switch.
+   */
+  rooms?: PurifierConfig[];
 }
+
+/** The purifier last picked on the room switch (its fan entity), kept in the browser. */
+const ROOM_KEY = 'flatwhite-purifier-room';
 
 /** The Blue Signature's own preset modes, as the Blueair integration names them (manual_fan, auto, night, eco). */
 const MODE_LABELS: Record<string, string> = { auto: 'Automatic', night: 'Night', eco: 'Eco', manual_fan: 'Manual', manual: 'Manual', fan_speed: 'Manual' };
@@ -134,6 +142,13 @@ type Snapshot = typeof SAMPLE;
 export class FlatwhitePurifierCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: PurifierConfig = {};
+  /** The purifiers on the switch (two or more), each a full config; empty without a switch. */
+  private rooms: PurifierConfig[] = [];
+  /** What the card was given, so a purifier picked on the switch keeps the card's style, name and maker. */
+  private base: PurifierConfig = {};
+  /** Whether the purifier was picked with Home Assistant's states at hand (to start on a running one). */
+  private pickedLive = false;
+  private roomButtons: HTMLButtonElement[] = [];
   private data?: Hass;
   private pending = false;
   private error = '';
@@ -150,15 +165,57 @@ export class FlatwhitePurifierCard extends HTMLElement {
   private demoState: Snapshot = { ...SAMPLE };
 
   setConfig(config: PurifierConfig) {
+    const rooms = (config.rooms ?? []).filter((r) => r.fan);
+    this.rooms = rooms.length > 1 ? rooms : [];
+    // With a switch only the card-wide settings carry over, so a purifier never borrows another's sensors or photo.
+    this.base = this.rooms.length ? { style: config.style, name: config.name, maker: config.maker } : { ...config, rooms: undefined };
+    this.pickedLive = !!this.data;
+    this.useRoom(this.rooms.length ? this.pick() : config);
+  }
+
+  /** The purifier to show: the one picked last on this browser if it is still on the switch, else the first running one, else the first. */
+  private pick(): PurifierConfig {
+    const saved = loadPrefs(ROOM_KEY).fan;
+    return this.rooms.find((r) => r.fan === saved) ?? this.rooms.find((r) => this.entity(r.fan)?.state === 'on') ?? this.rooms[0];
+  }
+
+  /** Shows one purifier: its settings over the card-wide ones. */
+  private useRoom(room: PurifierConfig) {
+    const config: PurifierConfig = {
+      ...this.base,
+      ...room,
+      style: room.style ?? this.base.style,
+      name: room.name ?? this.base.name,
+      maker: room.maker ?? this.base.maker,
+      rooms: undefined,
+    };
     if (config.fan && !config.fan.startsWith('fan.')) throw new Error('purifier.fan must be a fan entity (fan.…).');
-    this.config = { ...config };
+    if (config.fan !== this.config.fan) {
+      this.demoState = { ...SAMPLE };
+      this.error = '';
+    }
+    this.config = config;
     this.preferences = loadPrefs(this.key);
     this.ensureDOM();
     this.update();
   }
 
+  /** Switches to the purifier with this fan entity, if it is on the switch (also used by the overview's capsules). */
+  selectFan(fan: string) {
+    const room = this.rooms.find((r) => r.fan === fan);
+    if (!room || this.pending || fan === this.config.fan) return;
+    savePrefs(ROOM_KEY, { fan });
+    this.useRoom(room);
+  }
+
   set hass(value: Hass) {
     this.data = value;
+    // Picked before Home Assistant's states were here: pick again now, once, so the card can start on a running purifier.
+    if (this.rooms.length && !this.pickedLive) {
+      this.pickedLive = true;
+      const room = this.pick();
+      if (room.fan !== this.config.fan) this.useRoom(room);
+    }
     this.ensureDOM();
     this.update();
   }
@@ -276,8 +333,14 @@ export class FlatwhitePurifierCard extends HTMLElement {
     this.nodes.maker = el('span', 'maker', 'Blueair');
     heading.append(this.nodes.title, this.nodes.maker);
     header.append(heading);
-    this.nodes.power = button('Turn the purifier on', 'mdi:power', () => void this.power(), 'icon-button power');
-    header.append(button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'), this.nodes.power);
+    // The room switch: the appearance button (shown on hover), a room per purifier (only with more than one), then power.
+    this.nodes.settings = button('Card appearance', 'mdi:dots-horizontal', () => this.openSettings(), 'segment settings');
+    this.nodes.power = button('Turn the purifier on', 'mdi:power', () => void this.power(), 'segment power');
+    const rooms = el('div', 'segmented room-switch');
+    rooms.setAttribute('role', 'group');
+    rooms.setAttribute('aria-label', 'Room and power');
+    this.nodes.rooms = rooms;
+    header.append(rooms);
     card.append(header);
 
     // Body: the air on the left, the purifier on the right
@@ -421,7 +484,9 @@ export class FlatwhitePurifierCard extends HTMLElement {
     setAttr(this.nodes.card, 'class', `purifier ${dark ? 'dark' : 'light'} ${this.cardStyle === 'glass' ? 'glass' : 'signature'}`);
     setText(this.nodes.title, this.config.name || 'Air purifier');
     const maker = this.config.maker || 'Blueair';
-    setText(this.nodes.maker, this.config.location ? `${maker} · ${this.config.location}` : maker);
+    // With the switch the room is on it, so the maker line drops it.
+    setText(this.nodes.maker, this.config.location && !this.rooms.length ? `${maker} · ${this.config.location}` : maker);
+    this.renderRooms();
 
     // Photo: the device's own file if it is in the photos folder, else a generic one, else the icon.
     const photo = this.nodes.photo as HTMLImageElement;
@@ -572,6 +637,34 @@ export class FlatwhitePurifierCard extends HTMLElement {
 
     setText(this.nodes.error, this.error);
     this.nodes.error.hidden = !this.error;
+  }
+
+  /** The room switch: the appearance button, each purifier's room with a dot while it runs, then the power button. */
+  private renderRooms() {
+    const multi = this.rooms.length > 1;
+    const name = (r: PurifierConfig) => r.location || r.name || String(this.entity(r.fan)?.attributes.friendly_name ?? (r.fan || '').replace(/^fan\./, '').replace(/_/g, ' '));
+    setChildren(this.nodes.rooms, multi ? this.rooms.map((r) => r.fan + '=' + name(r)).join() : 'single', () => {
+      this.roomButtons = (multi ? this.rooms : []).map((r) => {
+        const b = el('button', 'segment tab');
+        b.type = 'button';
+        b.dataset.value = r.fan || '';
+        const dot = el('span', 'run');
+        dot.setAttribute('aria-hidden', 'true');
+        b.append(dot, el('span', '', name(r)));
+        b.title = `Show the purifier in ${name(r)}`;
+        b.addEventListener('click', () => this.selectFan(r.fan || ''));
+        return b;
+      });
+      return [this.nodes.settings, ...this.roomButtons, this.nodes.power];
+    });
+    for (const b of this.roomButtons) {
+      const selected = b.dataset.value === this.config.fan;
+      b.classList.toggle('selected', selected);
+      setAttr(b, 'aria-pressed', String(selected));
+      b.classList.toggle('running', this.entity(b.dataset.value)?.state === 'on');
+      // A command for this purifier finishes before the card moves to another.
+      b.disabled = this.pending && !selected;
+    }
   }
 
   private mark(name: 'filter', state: string, text: string, label: string) {

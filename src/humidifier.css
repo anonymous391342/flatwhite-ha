@@ -24,3 +24,30 @@ footer { justify-content: flex-end; }
 /* With one row the wide-card two-column grid from coffee.css would leave the speed row in the left column. Span the full width so the speed buttons sit at the right edge, like the water indicator. */
 @container (min-width: 500px) { .controls .control-row { grid-column: 1 / -1; } }
 
+
+/* The room switch in the title bar (as on the fan card), with the power button at its end. It gives way before the
+ * heading does: long room names shorten with an ellipsis. */
+.room-switch { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+.room-switch .segment { font-size: 12px; min-width: 0; }
+.room-switch .tab { flex: 0 1 auto; gap: 6px; padding: 0 9px; font-weight: 600; }
+.room-switch .tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-switch .tab.selected { background: var(--on-blue); color: var(--info-fg); }
+.room-switch .power { flex: none; width: 33px; padding: 0; margin-left: 4px; }
+.room-switch .power ha-icon { --mdc-icon-size: 17px; }
+.room-switch .power.on { box-shadow: 0 6px 16px -8px var(--blue-glow); }
+/* A dot on each room whose humidifiers are running, so the other room shows without switching to it. */
+.tab .run { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; flex: none; }
+.tab.running .run { background: var(--on-blue); opacity: 1; box-shadow: 0 0 0 2px var(--well); }
+.tab.running.selected .run { background: var(--info-fg); box-shadow: none; }
+@container (max-width: 320px) { .room-switch .tab .run { display: none; } .room-switch .tab { padding: 0 7px; } }
+
+/* The appearance button at the start of the room switch: folded away (no width, no gap) until the card is hovered or
+ * has focus, then it slides open. Always there on touch screens, which cannot hover. */
+.room-switch .settings {
+  flex: none; width: 0; padding: 0; margin: 0 -2px 0 0; overflow: hidden; opacity: 0; border-color: transparent; background: transparent;
+  transition: width .28s cubic-bezier(.2, .8, .2, 1), margin .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+}
+.room-switch .settings ha-icon { --mdc-icon-size: 17px; flex: none; }
+:host(:hover) .room-switch .settings, :host(:focus-within) .room-switch .settings { width: 33px; margin-right: 0; opacity: 1; }
+@media (hover: none) { .room-switch .settings { width: 33px; margin-right: 0; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .room-switch .settings { transition: none; } }
