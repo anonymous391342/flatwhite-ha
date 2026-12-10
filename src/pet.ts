@@ -21,7 +21,7 @@ export interface PetConfig {
   area?: string;
   /** Location chip: the terrace binary sensor. When on, the chip reads "On the terrace". Optional. */
   terrace?: string;
-  /** Location chip: the away binary sensor. When on, the chip reads "Roaming". Optional. */
+  /** Location chip: the away binary sensor. When on, the chip reads "Outside". Optional. */
   away?: string;
 }
 
@@ -213,7 +213,8 @@ export class FlatwhitePetCard extends HTMLElement {
 
   /**
    * Shows the last settled location. A new reading replaces it only after it has held for two
-   * minutes, so a flapping Bluetooth sensor leaves the chip on its previous value.
+   * minutes, so a flapping Bluetooth sensor leaves the chip on its previous value. Moving onto or
+   * off the terrace shows at once: the terrace sensor already waits before it turns on.
    */
   private renderChip() {
     const raw = this.chipRaw;
@@ -225,7 +226,8 @@ export class FlatwhitePetCard extends HTMLElement {
       this.chipSince = now;
     }
     const shownKey = this.chipShown ? `${this.chipShown.where}|${this.chipShown.chip ?? ''}` : '';
-    if (!this.chipShown || (key !== shownKey && now - this.chipSince >= CHIP_HOLD_MS)) this.chipShown = raw;
+    const hold = raw.where === 'terrace' || this.chipShown?.where === 'terrace' ? 0 : CHIP_HOLD_MS;
+    if (!this.chipShown || (key !== shownKey && now - this.chipSince >= hold)) this.chipShown = raw;
     const shown = this.chipShown;
     const finalKey = `${shown.where}|${shown.chip ?? ''}`;
     if (finalKey === this.chipRenderedKey) return;
