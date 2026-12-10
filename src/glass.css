@@ -92,6 +92,15 @@
  * across the glass about half of it, so the colour shows at the edges more than on the text.
  * Without it they are white, as before. */
 
+/* On the Flatwhite dashboard (home.css .bento) the frosted filter is drawn by the card's own element, which is exactly the
+ * size of its glass, not by the glass inside: Safari would apply it late there and the cards flipped in tint on load. On its own
+ * in a Home Assistant dashboard the glass keeps its filter. */
+:host {
+  -webkit-backdrop-filter: var(--fw-host-filter, none);
+  backdrop-filter: var(--fw-host-filter, none);
+  border-radius: var(--fw-host-radius, 34px);
+}
+
 /* The panel material: a slab of glass lit by one light (see light.ts).
  * Layers, back to front: tinted lens (blur + saturation) → edge thickness glow → specular
  * hotspot where the light falls (::after) → rim brightest on the side facing the light (::before).
@@ -101,8 +110,8 @@
   isolation: isolate;
   color: var(--fg);
   background: var(--glass);
-  -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
-  backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
+  -webkit-backdrop-filter: var(--fw-glass-filter, blur(26px) saturate(190%) brightness(1.04));
+  backdrop-filter: var(--fw-glass-filter, blur(26px) saturate(190%) brightness(1.04));
   border: 0;
   border-radius: 34px;
   box-shadow:

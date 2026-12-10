@@ -148,7 +148,8 @@ export class FlatwhiteHomeCard extends HTMLElement {
   connectedCallback(){this.scrollGuard.start();if(!this.session&&this.data){this.restoreSession();if(this.session)this.config=this.resolve(this.live())}this.build();this.relight();this.update();document.addEventListener('scroll',this.onScroll,{passive:true,capture:true});if(!this.clock)this.clock=setInterval(()=>{this.update(true);this.lighting?.rest();},15000);}
   disconnectedCallback(){if(this.dayPlay){cancelAnimationFrame(this.dayPlay.raf);this.dayPlay=undefined;}this.scrollGuard.stop();if(this.clock)clearInterval(this.clock);this.clock=undefined;document.removeEventListener('scroll',this.onScroll,{capture:true});if(this.scrollSettle)clearTimeout(this.scrollSettle);this.lighting?.destroy();this.lighting=undefined;}
   getCardSize(){return 16;}getGridOptions(){return {columns:36,rows:14};}
-  private dark(){return this.prefs.appearance==='dark'||this.prefs.appearance!=='light'&&(this.data?.themes?.darkMode??matchMedia('(prefers-color-scheme:dark)').matches);}
+  /** Light or dark. Following Home Assistant's theme, the last one it reported is remembered, so a page drawn before Home Assistant has sent anything already has it rather than switching when it arrives. */
+  private dark(){if(this.prefs.appearance==='dark')return true;if(this.prefs.appearance==='light')return false;const ha=this.data?.themes?.darkMode;if(typeof ha==='boolean'){if(this.prefs.haDark!==String(ha)){this.prefs.haDark=String(ha);savePrefs('flatwhite-home',this.prefs);}return ha;}return this.prefs.haDark?this.prefs.haDark==='true':matchMedia('(prefers-color-scheme:dark)').matches;}
   /** The room pill: each edge is its own spring (Apple's damping + response), so the leading edge
    * runs ahead and the pill stretches toward the room you tapped, then settles. State outlives the
    * dock being rebuilt, so a second tap mid-flight redirects it with its velocity intact. */
@@ -208,7 +209,11 @@ export class FlatwhiteHomeCard extends HTMLElement {
     this.daylit={page,lighting:this.lighting,at:Date.now(),phase:light.phase};
   }
   /** Where the sun stands at `date` from home (Home Assistant's location), or a sun for the clock without one. */
-  private sunAt(date:Date):SunPosition{const c=(this.gate.raw as any)?.config;return typeof c?.latitude==='number'&&typeof c?.longitude==='number'?solarPosition(date,c.latitude,c.longitude):sunFromClock(date);}
+  /** Where the sun stands at `date` from home. Home's location is remembered, so a page drawn before Home Assistant has sent anything lights it with the real sun already, rather than a sun for the clock that changes colour once the data arrives. */
+  private sunAt(date:Date):SunPosition{const c=(this.gate.raw as any)?.config;let lat=c?.latitude,lon=c?.longitude;
+    if(typeof lat==='number'&&typeof lon==='number'){const home=`${lat.toFixed(3)},${lon.toFixed(3)}`;if(this.prefs.home!==home){this.prefs.home=home;savePrefs('flatwhite-home',this.prefs);}}
+    else if(this.prefs.home){[lat,lon]=this.prefs.home.split(',').map(Number);}
+    return typeof lat==='number'&&typeof lon==='number'&&Number.isFinite(lat)&&Number.isFinite(lon)?solarPosition(date,lat,lon):sunFromClock(date);}
   /** Playing whole days back, a minute each (Appearance rail, with Daylight on). It starts from now, so nothing jumps:
    * the day runs on through evening and night and round again until stopped, the clock showing the time played.
    * Stopping glides back to the light outside rather than switching to it. */

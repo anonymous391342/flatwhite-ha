@@ -597,3 +597,12 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 
 .card-room input[type=checkbox] { width:20px; height:20px; margin:6px; accent-color:var(--primary); }
 .card-grouping { min-height:44px; }
+
+/* Safari adds the saturation and brightness of a frosted filter inside a card's own shadow root only some frames after it
+ * first shows the card, so on load (and when scrolled into view) the cards flipped from a dull to a bright tint. On the
+ * dashboard the filter is drawn by the card's own element instead (glass.css :host), as for the shell glass above, and the
+ * glass inside it keeps only its tint, rim and light. */
+.bento {
+  --fw-host-filter: blur(26px) saturate(190%) brightness(1.04);
+  --fw-glass-filter: none;
+}

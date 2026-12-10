@@ -73,3 +73,4 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   .tailscale { grid-column: 2; grid-row: 2 / span 2; }
 }
 @container (max-width: 360px) { .devices { grid-template-columns: minmax(0, 1fr); } }
+:host { --fw-host-radius: 28px; } /* matches .network, for the dashboard's frosted filter (glass.css :host) */

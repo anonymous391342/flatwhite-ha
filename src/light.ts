@@ -49,6 +49,7 @@ export class Lighting {
   private stacked: HTMLElement[] = [];
   private stackedFor = NaN;
   private stackDirty = true;
+  private sizes?: ResizeObserver;
   /** Whether the panels carry their own values (written while the lamp is lit), which hide the page's. */
   private panelsLit = false;
   private raf = 0;
@@ -77,6 +78,7 @@ export class Lighting {
     cancelAnimationFrame(this.raf);
     for (const p of this.stacked) p.style.removeProperty('z-index');
     this.stacked = [];
+    this.sizes?.disconnect();
     if (this.release) clearTimeout(this.release);
     if (this.settle) clearTimeout(this.settle);
     this.host.removeEventListener('pointermove', this.onMove);
@@ -107,6 +109,13 @@ export class Lighting {
     this.panels = panels;
     this.panelsLit = false;
     this.dirty = true;
+    // Cards reach their size as their content loads, after this: re-rank whenever one of them, or the grid they
+    // sit in, changes size. Nothing happens while nothing changes.
+    this.sizes?.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.sizes = new ResizeObserver(() => { this.dirty = true; this.stackDirty = true; this.kick(true); });
+      for (const p of panels) { this.sizes.observe(p); if (p.parentElement) this.sizes.observe(p.parentElement); }
+    }
     this.paintNow();
   }
 
@@ -116,7 +125,10 @@ export class Lighting {
     if (this.lit() || this.scrolling) { this.kick(true); return; }
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    // Measuring here also means a page still being built gets its styles worked out before its theme and backdrop
+    // arrive, so those then ease in: the dashboard's gentle fade-in on load. Stacking is checked again next frame.
     this.frame(true);
+    if (this.stackDirty) this.kick(true);
   }
 
   /** Light the page from this direction (a unit vector toward the sun), e.g. the real sun from
@@ -152,6 +164,37 @@ export class Lighting {
 
   private invalidate = () => { this.dirty = true; this.stackDirty = true; this.kick(true); };
 
+  /** Stacks `list` (siblings) so that whatever a shadow can fall onto lies above the card casting it: the card next
+   * to it on the shadow side, the one below it, and the one diagonally below on the shadow side. Where nothing
+   * decides, the one further along the way the shadows fall goes higher. Positions on screen, not page order. */
+  private rankAlongShadows(list: HTMLElement[], sx: number, sy: number) {
+    const rects = list.map((p) => this.rect(p));
+    const n = list.length, slack = 4;
+    const above: number[][] = list.map(() => []); // above[i]: the ones that must be stacked over i
+    const below = new Array(n).fill(0);           // how many must be stacked under each
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const a = rects[i], b = rects[j];
+      const sideBySide = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
+      const stacked = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0;
+      const onShadowSide = sx < -0.05 ? b.right <= a.left + slack : sx > 0.05 ? b.left >= a.right - slack : false;
+      const underneath = sy > 0.05 && b.top >= a.bottom - slack;
+      if ((sideBySide && onShadowSide) || (stacked && underneath) || (underneath && onShadowSide)) { above[i].push(j); below[j]++; }
+    }
+    const along = rects.map((r) => (r.left + r.width / 2) * sx + (r.top + r.height / 2) * sy);
+    const done = new Array(n).fill(false);
+    for (let level = 1; level <= n; level++) {
+      // The lowest-ranked of those with nothing left that must go under them (any, should a cycle remain).
+      let pick = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && below[i] === 0 && (pick < 0 || along[i] < along[pick])) pick = i;
+      if (pick < 0) for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || along[i] < along[pick])) pick = i;
+      done[pick] = true;
+      for (const j of above[pick]) below[j]--;
+      list[pick].style.zIndex = String(Math.min(MAX_STACK, level));
+      this.stacked.push(list[pick]);
+    }
+  }
+
   /** Stack the cards so their shadows stay behind their neighbours (see the top of this file): within each grid,
    * the further along the way the shadows fall a card sits, the higher it is stacked. Where cards sit on screen,
    * not their order in the page, which a saved order and the grid filling gaps can make differ. Redone when the
@@ -164,6 +207,7 @@ export class Lighting {
     if (!this.host.isConnected) return;
     this.stackDirty = false;
     this.stackedFor = bearing;
+    this.dirty = true; // measure everything afresh: positions cached before a scroll would not compare
     for (const p of this.stacked) p.style.removeProperty('z-index');
     this.stacked = [];
     // Siblings stack against each other, so each grid is ranked on its own.
@@ -174,11 +218,25 @@ export class Lighting {
       list.push(p);
       groups.set(p.parentNode, list);
     }
-    for (const list of groups.values()) {
+    // Outer grids first, so a section's own glass can be ranked with the grid around it (below).
+    const depth = (n: Node) => { let d = 0; for (let e: Node | null = n; e; e = e.parentNode) d++; return d; };
+    const handled = new Set<Node>();
+    for (const [parent, panels] of [...groups].sort((a, b) => depth(a[0]) - depth(b[0]))) {
+      if (handled.has(parent)) continue;
+      // Everything in the grid is ranked, not only the glass, or a section holding glass of its own (the light tiles,
+      // the glances) would stay under every ranked card and their shadows. Such a section is not given a level
+      // itself: its glass is ranked with the grid around it. A level on the section would make it a layer of its
+      // own, and Safari applies the saturation of glass inside such a layer only some frames after showing it.
+      const list: HTMLElement[] = [];
+      for (const e of [...(parent as ParentNode).children]) {
+        if (!(e instanceof HTMLElement) || e.matches('.rail,.dock')) continue;
+        if (panels.includes(e)) { list.push(e); continue; }
+        const inner = this.panels.filter((p) => p !== e && p.isConnected && e.contains(p));
+        if (inner.length) { list.push(...inner); for (const p of inner) if (p.parentNode) handled.add(p.parentNode); }
+        else if (this.rect(e).width > 0) list.push(e);
+      }
       if (list.length < 2) continue;
-      const along = list.map((p) => { const r = this.rect(p); return { p, at: (r.left + r.width / 2) * sx + (r.top + r.height / 2) * sy }; });
-      along.sort((a, b) => a.at - b.at);
-      along.forEach(({ p }, i) => { p.style.zIndex = String(Math.min(MAX_STACK, i + 1)); this.stacked.push(p); });
+      this.rankAlongShadows(list, sx, sy);
     }
   }
 
