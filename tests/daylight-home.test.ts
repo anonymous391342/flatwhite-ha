@@ -97,7 +97,8 @@ describe('Daylight on the home card', () => {
     expect(play().getAttribute('aria-pressed')).toBe('false');
     const outside = daylight(SUN).color;
     if (playing !== outside) expect(page().style.getPropertyValue('--sun')).not.toBe(outside);
-    await wait(1700);
+    // The glide back takes RETURN_MS (2.25 s), so wait a little longer than that.
+    await wait(2450);
     expect(page().style.getPropertyValue('--sun')).toBe(outside);
   });
 
