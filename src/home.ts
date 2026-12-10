@@ -80,7 +80,10 @@ export class FlatwhiteHomeCard extends HTMLElement {
   set hass(value:Hass){const next=this.gate.offer(value);if(!next)return;this.data=next;this.restoreSession();if(this.userConfig.discover!==false)loadEnergy(value,this.energyReady);this.config=this.resolve(this.live());this.build();this.update();}
   private scrollSettle?:ReturnType<typeof setTimeout>;
   /** Re-bending the lensed backdrop (an SVG filter) on every scroll frame stutters, so while the page scrolls the lensed glass falls back to plain frosted glass (home.css). */
-  private onScroll=()=>{const page=this.nodes.page;if(!page)return;page.classList.add('is-scrolling');if(this.scrollSettle)clearTimeout(this.scrollSettle);this.scrollSettle=setTimeout(()=>page.classList.remove('is-scrolling'),180);};
+  /** While scrolling, lensed glass (Chromium) uses plain blur. Marked on the lensed elements only: a class on the page
+   * restyled the whole dashboard at the start and end of every scroll, and in Safari there is no lens at all. */
+  private scrollingLensed:Element[]=[];
+  private onScroll=()=>{const page=this.nodes.page;if(!page)return;if(!this.scrollSettle){this.scrollingLensed=[...page.querySelectorAll('.lensed')];for(const e of this.scrollingLensed)e.classList.add('is-scrolling');}if(this.scrollSettle)clearTimeout(this.scrollSettle);this.scrollSettle=setTimeout(()=>{this.scrollSettle=undefined;for(const e of this.scrollingLensed)e.classList.remove('is-scrolling');this.scrollingLensed=[];},180);};
   private energyReady=()=>{this.config=this.resolve(this.live());this.build();this.update();};
   /** The YAML, with anything it leaves out filled in from Home Assistant's areas, devices and integrations. */
   /** The merged config with the user's `customise` settings applied: visible rooms only, hidden lights and speakers dropped (kept while customising, so they show faded and can be brought back). */
@@ -224,13 +227,24 @@ export class FlatwhiteHomeCard extends HTMLElement {
       const at=new Date(midnight.getTime()+(from+played)%86_400_000);
       /* Every frame, so the day flows; it is heavy (each change restyles the page and re-blurs the glass), but only runs while asked to. */
       this.paintDaylight(this.sunAt(at));
-      if(this.nodes.clock)setText(this.nodes.clock,time.format(at));
+      const face=this.clockFace??this.nodes.clock;if(face)setText(face,time.format(at));
       this.paintSky(at);
       this.dayPlay!.raf=requestAnimationFrame(step);
     };
+    this.pinClock(true);
     this.dayPlay={raf:requestAnimationFrame(step)};
     this.update();
   }
+  /** While a day plays the clock changes every frame, and each change re-laid out the whole page: the clock is a flex
+   * item, so its size could change everything around it. Pinned to its size, with the time written into a face laid
+   * over it (absolutely placed and contained, so the browser lays it out on its own), a new time is laid out and
+   * painted inside the clock alone. Undone when the day stops; a tick a minute needs none of it. */
+  private clockFace?:HTMLElement;
+  private pinClock(on:boolean){const c=this.nodes.clock;if(!c)return;
+    if(!on){if(this.clockFace){const text=this.clockFace.textContent||'';this.clockFace.remove();this.clockFace=undefined;c.textContent=text;}for(const n of ['width','height','position'])c.style.removeProperty(n);return;}
+    if(this.clockFace)return;const r=c.getBoundingClientRect();if(!r.width)return;
+    c.style.width=`${Math.ceil(r.width*1.08)}px`;c.style.height=`${Math.ceil(r.height)}px`;c.style.position='relative';
+    const face=el('div');face.style.cssText='position:absolute;inset:0;text-align:right;contain:strict;white-space:nowrap';face.textContent=c.textContent;c.replaceChildren(face);this.clockFace=face;}
   /** The "Time of day" backdrop: its colours follow the sun at `date` (from home, or for the clock), blended, never switched. */
   private paintSky(date:Date){this.paintPalette(skyPalette(this.sunAt(date)));}
   private shownSky?:string[];
@@ -239,7 +253,7 @@ export class FlatwhiteHomeCard extends HTMLElement {
   private stopDay(now=false){
     if(!this.dayPlay)return;cancelAnimationFrame(this.dayPlay.raf);
     const fromLight=this.shownLight,fromSky=this.shownSky;
-    const done=()=>{this.dayPlay=undefined;this.applyDaylight(true);this.update();};
+    const done=()=>{this.dayPlay=undefined;this.pinClock(false);this.applyDaylight(true);this.update();};
     if(now||!fromLight||!this.daylightOn()||matchMedia('(prefers-reduced-motion: reduce)').matches){done();return;}
     const toLight=daylight(this.sunNow()),toSky=skyPalette(this.sunAt(new Date()));
     if(this.nodes.clock)setText(this.nodes.clock,this.clockFormat().format(new Date()));

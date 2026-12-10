@@ -584,8 +584,8 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .door-chip.open { color: #c46f00; }
 .door-chip.open::before { background: #ff9f0a; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 159, 10, .2); }
 
-/* While scrolling, lensed glass uses plain frosted blur (set by home.ts onScroll); the lens returns when scrolling stops. */
-.home.is-scrolling .lensed {
+/* While scrolling, lensed glass uses plain frosted blur (home.ts onScroll marks the lensed elements); the lens returns when scrolling stops. */
+.lensed.is-scrolling {
   -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
   backdrop-filter: blur(26px) saturate(190%) !important;
 }
