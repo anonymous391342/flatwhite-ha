@@ -51,6 +51,14 @@ ul { padding: 0; list-style: none; }
 }
 .chip[data-where="terrace"] { background: #2f7fe0; color: #fff; }
 .chip[data-where="away"] { color: var(--warning); }
+/* The status after Outside (Power Saving Zone or the last position), in the same chip behind a thin divider, in the text
+ * colour (white on the dark card), so only Outside carries the amber. It shortens first when the header is narrow. */
+.chip .seen {
+  color: var(--fg); font-variant-numeric: tabular-nums;
+  margin-left: 8px; padding-left: 8px; box-shadow: inset 1px 0 0 var(--rim-low);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chip-text { flex: none; }
 /* Positioning: three dots that fade in one after another while the room is being worked out. */
 .chip-dots { display: inline-flex; align-items: center; gap: 2px; margin-left: 3px; }
 .chip-dots span { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0; animation: chip-dot 1.4s ease-in-out infinite; }
@@ -218,22 +226,6 @@ ul { padding: 0; list-style: none; }
   box-shadow: 0 8px 18px -6px var(--drop);
 }
 .marker ha-icon { --mdc-icon-size: 20px; display: flex; width: 20px; height: 20px; }
-/* Map title: the zone or roaming status, over the top of the map. */
-.map-title {
-  position: absolute; top: 10px; left: 10px; z-index: 2;
-  padding: 5px 12px; border-radius: 999px; white-space: nowrap;
-  font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--glass-strong);
-  box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
-}
-/* Map battery: top right, with the same coloured dot as the footer. */
-.map-battery {
-  position: absolute; top: 10px; right: 10px; z-index: 2;
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 5px 12px; border-radius: 999px; white-space: nowrap;
-  font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--glass-strong);
-  font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
-}
 /* Track: where the tracker has been while live tracking is on. The svg's origin is the map's centre, so the line is drawn in tile pixels from the tracker. */
 .track { position: absolute; left: 50%; top: 50%; width: 0; height: 0; overflow: visible; pointer-events: none; }
 .track-line {
@@ -242,7 +234,7 @@ ul { padding: 0; list-style: none; }
 }
 /* One dot per reported fix, on top of the connecting line. */
 .track-dots { fill: none; stroke: #2f7fe0; stroke-width: 6; stroke-linecap: round; }
-/* Map buttons: Live Tracking bottom left (blue with white text while on), zoom in and out bottom right above the credit. */
+/* Map buttons: Live Tracking in the bottom bar (blue with white text while on), zoom in and out bottom right above it. */
 .map-btn {
   position: absolute; z-index: 2;
   display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
@@ -252,25 +244,38 @@ ul { padding: 0; list-style: none; }
 }
 .map-btn ha-icon { --mdc-icon-size: 18px; }
 .map-btn:disabled { opacity: .4; cursor: default; }
-/* Live Tracking and History sit side by side, bottom left. */
-.map-actions { position: absolute; left: 10px; bottom: 10px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; }
-.map-actions .map-btn { position: static; }
-.live-btn.on { background: #2f7fe0; color: #fff; }
-/* History: Off, 2H, 8H, 24H, styled like the Coffee card's steam selector. */
-.segmented.history {
-  display: inline-flex; align-items: center; border-radius: 999px; padding: 3px;
-  background: var(--glass-strong);
-  box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
+/* The bottom bar: Live Tracking, History and the battery in one glass pill, each part behind a thin divider (like the
+ * merged location chip in the header). The parts inside are flat; the bar carries the glass and the shadow. */
+.map-actions {
+  position: absolute; left: 10px; bottom: 10px; z-index: 2; max-width: calc(100% - 20px);
+  display: inline-flex; align-items: center; padding: 3px; border-radius: 999px;
+  background: var(--glass-strong); box-shadow: inset 0 0 0 1px var(--rim-low), 0 6px 14px -8px var(--drop);
 }
-.history > ha-icon { --mdc-icon-size: 16px; margin: 0 2px 0 8px; color: var(--muted); }
+.map-actions .map-btn { position: static; height: 28px; padding: 0 11px; background: transparent; box-shadow: none; flex: none; }
+.live-btn.on { background: #2f7fe0; color: #fff; }
+.bar-divider { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--rim-low); }
+/* History: 2H, 8H, 24H, styled like the Coffee card's steam selector. */
+/* Inside the bar the selector is flat: no frame of its own (the shared .segmented style gives it a border, fill and padding). */
+.map-actions .segmented.history { display: inline-flex; align-items: center; flex: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.history > ha-icon { --mdc-icon-size: 16px; margin: 0 2px 0 4px; color: var(--muted); }
 .history .segment {
   height: 28px; min-width: 0; padding: 0 9px; border: 0; border-radius: 999px;
   background: transparent; color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer;
 }
 .history .segment + .segment { margin-left: 2px; }
 .history .segment.selected { background: #2f7fe0; color: #fff; }
+/* Battery at the end of the bar: the footer's coloured dot and the percentage. */
+.map-battery {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 10px 0 6px;
+  font-size: 12.5px; font-weight: 600; color: var(--fg); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+/* A narrow card: Live Tracking keeps its icon only, so the bar still fits on one line. */
+@container (max-width: 340px) {
+  .live-btn { font-size: 0; gap: 0; padding: 0 8px; }
+}
+/* Zoom in and out, bottom right, above the bottom bar. */
 .zoom-ctrl {
-  position: absolute; right: 10px; bottom: 34px; z-index: 2;
+  position: absolute; right: 10px; bottom: 56px; z-index: 2;
   display: flex; flex-direction: column; gap: 6px;
 }
 .zoom-ctrl .map-btn {
@@ -284,7 +289,8 @@ ul { padding: 0; list-style: none; }
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--water) 60%, transparent);
 }
 .credit {
-  position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 6px;
+  /* Top right: the bottom bar runs under where it used to be. */
+  position: absolute; right: 8px; top: 8px; z-index: 2; padding: 1px 6px; border-radius: 6px;
   font-size: 10px; color: var(--fg); background: var(--glass-strong); text-decoration: none;
 }
 .no-position { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; font-size: 13px; color: var(--muted); }

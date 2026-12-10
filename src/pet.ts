@@ -19,7 +19,7 @@ export interface PetConfig {
   photo?: string;
   /** Location chip, from Bermuda: the room sensor, e.g. sensor.zofabxyu_area. Optional. */
   area?: string;
-  /** Location chip: the terrace binary sensor. When on, the chip reads "On the terrace". Optional. */
+  /** Location chip: the terrace binary sensor. When on, the chip reads "Terrace". Optional. */
   terrace?: string;
   /** Location chip: the away binary sensor. When on, the chip reads "Outside". Optional. */
   away?: string;
@@ -201,7 +201,7 @@ export class FlatwhitePetCard extends HTMLElement {
     const onTerrace = !!this.config.terrace && h.states[this.config.terrace]?.state === 'on';
     const isAway = !!this.config.away && h.states[this.config.away]?.state === 'on';
     const room = this.config.area ? h.states[this.config.area]?.state : undefined;
-    if (onTerrace) return { chip: 'On the terrace', where: 'terrace' };
+    if (onTerrace) return { chip: 'Terrace', where: 'terrace' };
     if (isAway) return { chip: 'Outside', where: 'away' };
     // The room sensors report "Position unknown" as their state, so that counts as locating too.
     // While locating, the last known room stays on the chip, with the dots, rather than "Positioning".
@@ -236,19 +236,28 @@ export class FlatwhitePetCard extends HTMLElement {
     this.nodes.chipDots.hidden = shown.where !== 'locating';
     this.nodes.chip.hidden = !shown.chip;
     this.nodes.chip.dataset.where = shown.where;
+    this.updateTitle();
   }
 
-  /** The map title: power saving or roaming, with the time since the tracker last reported, counting up. */
+  /**
+   * The status chip beside "Outside" (it used to sit over the map). Outside means the tracker's Bluetooth is gone; the
+   * map only opens by itself while live tracking is available, so when the pet is Outside but in Tractive's Power Saving
+   * Zone (live tracking off, so the card stays on the photo) the chip says so. Otherwise it says how long ago the tracker
+   * last reported. Indoors and on the terrace there is no status chip: the tracker is nearly always in the zone there.
+   */
   private updateTitle() {
-    if (!this.nodes.mapTitle) return;
-    if (this.inPowerSaving) {
-      // Counts from when power saving began, not from the last report, which is older by then.
-      const since = this.powerSavingSince ? ` for ${clock(Date.now() - this.powerSavingSince.getTime())}` : '';
-      setText(this.nodes.mapTitle, `In Power Saving Zone${since}`);
-      return;
-    }
-    const ago = this.lastReported ? ` · ${clock(Date.now() - this.lastReported.getTime())} ago` : '';
-    setText(this.nodes.mapTitle, `Last position${ago}`);
+    const chip = this.nodes.seen;
+    if (!chip) return;
+    const outside = this.chipShown?.where === 'away' && !!this.chipShown.chip;
+    const text = !outside
+      ? ''
+      : this.inPowerSaving
+        ? 'Power Saving Zone'
+        : this.lastReported
+          ? `Last position · ${Date.now() - this.lastReported.getTime() < 60_000 ? 'Now' : `${clock(Date.now() - this.lastReported.getTime())} ago`}`
+          : '';
+    if (text) setText(chip, text);
+    if (chip.hidden !== !text) chip.hidden = !text;
   }
   /** Animates the crop amount to 0 or 1 over half a second, so the slider and tiles move together. */
   private animateOpen(target: number) {
@@ -312,7 +321,11 @@ export class FlatwhitePetCard extends HTMLElement {
     chipDots.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < 3; i++) chipDots.append(el('span'));
     this.nodes.chipDots = chipDots;
-    this.nodes.chip.append(this.nodes.chipText, chipDots);
+    // The status after Outside, in the same chip behind a divider: "Power Saving Zone", or "Last position · 12 min ago"
+    // (updateTitle).
+    this.nodes.seen = el('span', 'seen');
+    this.nodes.seen.hidden = true;
+    this.nodes.chip.append(this.nodes.chipText, chipDots, this.nodes.seen);
     who.append(this.nodes.name, this.nodes.chip);
     const actions = el('div', 'actions');
     const frameToggle = el('button', 'head-button frame-toggle');
@@ -429,11 +442,8 @@ export class FlatwhitePetCard extends HTMLElement {
     credit.target = '_blank';
     credit.rel = 'noopener';
     const noPosition = el('p', 'no-position', 'No position yet');
-    // Map title: where the tracker is, shown over the top of the map.
-    const mapTitle = el('p', 'map-title');
-    this.nodes.mapTitle = mapTitle;
-    // Battery on the map, top right: the same reading as the footer.
-    const mapBattery = el('p', 'map-battery');
+    // Battery on the map, at the end of the bottom bar: the same reading as the footer, as just the percentage.
+    const mapBattery = el('span', 'map-battery');
     this.nodes.mapBatteryDot = el('span', 'foot-dot');
     this.nodes.mapBatteryDot.setAttribute('aria-hidden', 'true');
     this.nodes.mapBatteryText = el('span');
@@ -459,7 +469,7 @@ export class FlatwhitePetCard extends HTMLElement {
       this.data?.callService('switch', on ? 'turn_off' : 'turn_on', { entity_id: switchId });
     });
     this.nodes.liveBtn = liveBtn;
-    // Zoom buttons, bottom right, above the map credit.
+    // Zoom buttons, bottom right, above the bottom bar.
     const zoomCtrl = el('div', 'zoom-ctrl');
     const zoomIn = el('button', 'map-btn zoom-in');
     zoomIn.type = 'button';
@@ -503,10 +513,16 @@ export class FlatwhitePetCard extends HTMLElement {
     }
     this.nodes.historyGroup = historyGroup;
 
-    // Live Tracking and History sit side by side, bottom left.
+    // One bar along the bottom, like the merged location chip: Live Tracking, History and the battery, each behind a divider.
     const mapActions = el('div', 'map-actions');
-    mapActions.append(liveBtn, historyGroup);
-    map.append(tiles, track, accuracy, marker, credit, noPosition, mapTitle, mapBattery, mapActions, zoomCtrl);
+    const divider = () => {
+      const d = el('span', 'bar-divider');
+      d.setAttribute('aria-hidden', 'true');
+      return d;
+    };
+    mapActions.append(liveBtn, divider(), historyGroup, divider(), mapBattery);
+    this.nodes.mapBattery = mapBattery;
+    map.append(tiles, track, accuracy, marker, credit, noPosition, mapActions, zoomCtrl);
     this.nodes.map = map;
     this.nodes.tiles = tiles;
     this.nodes.marker = marker;
@@ -705,7 +721,10 @@ export class FlatwhitePetCard extends HTMLElement {
     const shown = hasPct ? `${Math.round(pct)}%` : '—';
     const batteryLabel = charging ? `Charging ${shown}` : hasPct ? `Battery ${shown}` : 'Battery unavailable';
     setText(n.batteryText, batteryLabel);
-    setText(n.mapBatteryText, batteryLabel);
+    // On the map bar only the percentage fits; the full reading is in its tooltip.
+    setText(n.mapBatteryText, shown);
+    n.mapBattery.title = batteryLabel;
+    n.mapBattery.setAttribute('aria-label', batteryLabel);
     n.batteryDot.dataset.level = tone;
     n.mapBatteryDot.dataset.level = tone;
 
@@ -762,7 +781,7 @@ export class FlatwhitePetCard extends HTMLElement {
     (n.zoomIn as HTMLButtonElement).disabled = this.mapZoom >= MAP_ZOOM_MAX;
     (n.zoomOut as HTMLButtonElement).disabled = this.mapZoom <= MAP_ZOOM_MIN;
 
-    // Map title: power saving is when the live tracking switch is unavailable (GPS stops reporting then).
+    // Power saving: the live tracking switch is unavailable (GPS stops reporting then). Read by the status chip.
     this.inPowerSaving = liveState === 'unavailable';
     this.powerSavingSince = this.inPowerSaving ? parseDate(h.states[`switch.${p}_live_tracking`]?.last_changed) : undefined;
     // The card's state copy may not carry last_reported, so fall back to last_updated.
