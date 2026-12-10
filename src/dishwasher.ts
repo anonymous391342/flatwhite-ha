@@ -39,6 +39,8 @@ const OPTIONS: [string, string, string][] = [
 const CONFIRM_MS = 4000;
 /** Short rinse programmes that leave the machine empty, so there is nothing to unload when they finish. */
 const NO_UNLOAD_PROGRAMS = new Set(['quick_power_wash']);
+/** Miele runs longer than this (elapsed + remaining, in minutes) are taken to include the Intensive zone. */
+const INTENSIVE_ZONE_MIN_TOTAL = 240;
 
 /** Dishwasher consumables: green at 60% and above, yellow from 30% to below 60%, red below 30%. */
 function levelOf(v: number) {
@@ -71,6 +73,8 @@ interface Snapshot {
   rinseOnly?: boolean;
   /** Current programme phase, e.g. "drying". Miele only, empty when idle or unknown. */
   phase?: string;
+  /** Miele only: Intensive zone is inferred from a run longer than INTENSIVE_ZONE_MIN_TOTAL. */
+  intensiveZone?: boolean;
 }
 
 function homeConnect(get: Get, p: string): Snapshot {
@@ -120,6 +124,7 @@ function miele(get: Get, p: string): Snapshot {
     remote: get(`binary_sensor.${p}_mobile_start`)?.state === 'on',
     controls: false,
     rinseOnly: NO_UNLOAD_PROGRAMS.has(program) && elapsed < 15,
+    intensiveZone: running && hasTimes && elapsed + remaining > INTENSIVE_ZONE_MIN_TOTAL,
   };
 }
 
@@ -395,6 +400,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     setText(n.status, [
       running && s.phase ? titleCase(s.phase) : STATE[s.op] ?? (s.op === 'unavailable' ? 'Unavailable' : s.op),
       running && s.active ? programName(s.active) : '',
+      running && s.intensiveZone ? 'Intensive zone' : '',
     ].filter(Boolean).join(' · '));
 
     const minutes = s.finish
