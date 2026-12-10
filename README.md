@@ -244,6 +244,7 @@ climate:                        # air conditioners: power, Heat / Cool / Auto an
 temperatures:                   # a thermometer per room, shown in Rooms and on the room page
   bedroom: sensor.bedroom_temperature
 lights_grouping: room           # overview Lights card: a heading and an all on / off button per room
+# room_bar: false                # hide the room bar at the bottom, for a dashboard that only uses the Overview
 media:
   - { entity: media_player.sonos_one, name: Sonos One, room: living_room }
   - { entity: media_player.tv, name: TV, room: living_room }
