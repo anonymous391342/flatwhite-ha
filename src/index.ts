@@ -12,6 +12,7 @@ import {FlatwhiteEnergyCard} from './energy';
 import {FlatwhiteEinkCard} from './eink';
 import {FlatwhiteHumidifierCard} from './humidifier';
 import {FlatwhitePurifierCard} from './purifier';
+import {FlatwhiteFanCard} from './fan';
 import {FlatwhiteClimateCard} from './climate-card';
 import {FlatwhiteClimateScaleCard} from './climate-scale';
 import {FlatwhiteClimateRingsCard} from './climate-rings';
@@ -41,6 +42,8 @@ if(!customElements.get('flatwhite-humidifier-card'))customElements.define('flatw
 // A class can be defined only once, so the old name gets its own subclass.
 if(!customElements.get('flatwhite-humidity-card'))customElements.define('flatwhite-humidity-card',class extends FlatwhiteHumidifierCard{});
 if(!customElements.get('flatwhite-purifier-card'))customElements.define('flatwhite-purifier-card',FlatwhitePurifierCard);
+// Only used inside the home card (`fans:`), which creates it with `new`; so it is defined but not offered in the card picker.
+if(!customElements.get('flatwhite-fan-card'))customElements.define('flatwhite-fan-card',FlatwhiteFanCard);
 if(!customElements.get('flatwhite-climate-card'))customElements.define('flatwhite-climate-card',FlatwhiteClimateCard);
 if(!customElements.get('flatwhite-climate-scale-card'))customElements.define('flatwhite-climate-scale-card',FlatwhiteClimateScaleCard);
 if(!customElements.get('flatwhite-climate-rings-card'))customElements.define('flatwhite-climate-rings-card',FlatwhiteClimateRingsCard);

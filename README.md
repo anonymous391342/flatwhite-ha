@@ -62,6 +62,7 @@ Flatwhite is the opposite trade:
 - **TV**: power, volume, favourite apps and sources, with a daily illustration on its screen.
 - **Coffee**: La Marzocco Linea Micra / Mini / Mini R: power, temperature, steam and boilers.
 - **Air purifier**: Blueair Blue Signature (Blueair integration): PM2.5 in large type with the band it falls in (Good → Very poor), PM1, PM10 and tVOC beside it, Night / Manual / Automatic, five fan speeds (Sleep to Turbo) shown in Manual, a lock button for the device's own buttons, and a filter dot with the months left on hover. Before the purifier is in Home Assistant the card shows sample readings you can click through, and switches to the real ones by itself once its `fan.…` entity appears.
+- **Fans**: Dreo air circulators (Dreo integration), every fan in one card with a tab per room (a dot marks the ones running). The room temperature the fan measures, a speed bar, Normal / Natural / Sleep / Auto, eight speeds (hidden in Auto and Turbo), Swing and Tilt for side-to-side and up-and-down oscillation, an off timer (30 min → 8 h) and a lock for the fan's own buttons. Dreo fans are found by themselves; on a room page the card shows only that room's fan.
 
 **Appliances**
 - **Dishwasher** (Home Connect): progress ring, finish time, programs, options and salt / rinse aid refill warnings when the corresponding Home Connect event sensors are available.
@@ -148,6 +149,7 @@ and the cards pick them up. Transparent PNG or WebP cut-outs look best. Any file
 | `homepod-mini.webp`, `sonos-one.webp`, `speaker.webp` | Speaker picker |
 | `coffee-<model>-<finish>.webp` | Coffee card, e.g. `coffee-micra-cream.webp` (models `micra`, `mini`, `mini-r`) |
 | `blue-air-signature-large.webp`, `air-purifier.webp` | Air purifier card (the first one found is used; without either it shows an icon). With several purifiers, give each its own `photo:` |
+| `dreo-air-circulator.webp`, `fan.webp` | Fan card (without either it shows a fan icon that turns with the speed). A fan's own `photo:` comes first |
 | `wordmark-<model>.svg`, `la-marzocco.svg` | Optional logos on the coffee card (used as masks, so any single-colour SVG works) |
 
 **Photos by model.** Speakers, screens and lights also look for a photo of their own model, named after the maker (the first word of the manufacturer in Home Assistant's device page) and the model, lower case with dashes. A model's photo wins over the generic one above; without either the tile keeps its icon.
@@ -227,6 +229,10 @@ purifier:                       # Blueair: one entry per purifier; every one sho
     photo: blue-air-signature-tall.webp
     # demo: true                # keep the sample readings even once the device is there
   # a single purifier can also be written without the list: purifier: { fan: …, room: … }
+fans:                           # Dreo fans: found by themselves; list them to choose or to set a room. One card, a tab per fan
+  - fan.living_room_air_circulator   # room defaults to the fan's area; sensor.…_temperature, switch.…_horizontal_oscillation,
+  - fan: fan.bedroom_air_circulator  # switch.…_vertical_oscillation, switch.…_child_lock and number.…_timer_off are derived
+    room: bedroom
 rooms:                          # ids are your area ids, so lights it finds land in the right room
   - { id: living_room, name: Living room, icon: mdi:sofa-outline }
   - { id: kitchen, name: Kitchen, icon: mdi:countertop-outline }

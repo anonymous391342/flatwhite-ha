@@ -1,0 +1,96 @@
+/* Fan card. Only what differs from the coffee card; the layout, photo and theme tokens come from coffee.css.
+ * Built like the air purifier card (purifier.css), with the same blue accent so the room's air appliances match. */
+.signature.light, .glass.light {
+  --air: #2d6bcc;
+  --air-fg: #ffffff;
+  --air-glow: rgba(45, 107, 204, .5);
+}
+.signature.dark, .glass.dark {
+  --air: #2f6fc0;
+  --air-fg: #ffffff;
+  --air-glow: rgba(141, 188, 240, .45);
+}
+
+dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
+
+.power.on { background: var(--air); color: var(--air-fg); box-shadow: 0 6px 16px -8px var(--air-glow); }
+.segment.selected, .chip.selected { background: var(--air); color: var(--air-fg); }
+.segment[hidden], .chip[hidden] { display: none; }
+
+/* The room switch in the title bar, with the power button at its end. It gives way before the heading does:
+ * long room names shorten with an ellipsis. */
+.fan-tabs { flex: 0 1 auto; min-width: 0; }
+.fan-tabs .tab { flex: 0 1 auto; min-width: 0; gap: 6px; font-size: 12px; font-weight: 600; }
+.fan-tabs .power { flex: none; width: 33px; padding: 0; margin-left: 4px; }
+.fan-tabs .power ha-icon { --mdc-icon-size: 17px; }
+.fan-tabs .tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A dot on each tab whose fan is running, so the other fan's state shows without switching to it. */
+.tab .run { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; flex: none; }
+.tab.running .run { background: var(--air); opacity: 1; box-shadow: 0 0 0 2px var(--well); }
+.tab.running.selected .run { background: var(--air-fg); box-shadow: none; }
+
+/* Mode row (four modes and the lock) and eight numbered speeds; the speeds share the row's width. */
+.segment { font-size: 12px; min-width: 0; padding: 0 9px; }
+.segmented { flex-wrap: nowrap; }
+.control-row { min-width: 0; }
+.speeds { flex: 1; max-width: 300px; }
+.speeds .segment { flex: 1 1 0; padding: 0; font-variant-numeric: tabular-nums; }
+
+/* The speed row only exists where the speed is yours to set; without it the mode row moves into its slot
+ * (same mechanics and numbers as purifier.css). */
+.fan { --slide: 50px; }
+.fan[data-speed=off] .mode-row { transform: translateY(var(--slide)); }
+.fan[data-speed=off] .body { transform: translateY(calc(var(--slide) / 2)); }
+.fan[data-speed=off] .speed-row { opacity: 0; visibility: hidden; pointer-events: none; }
+@container (min-width: 500px) { .controls { grid-template-columns: 1fr; gap: 9px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .fan[data-animated] :is(.mode-row, .body) { transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+  .fan[data-animated] .speed-row { transition: opacity .32s ease .14s, visibility 0s linear 0s; }
+  .fan[data-animated][data-speed=off] .speed-row { transition: opacity .18s ease, visibility 0s linear .18s; }
+}
+
+.segment.lock { margin-left: 4px; padding: 0 10px; display: inline-grid; place-items: center; }
+.segment.lock[hidden] { display: none; }
+.segment.lock ha-icon { --mdc-icon-size: 16px; }
+
+/* The room temperature leads; the unit sits small beside it. */
+.reading { margin-top: 14px; }
+.unit { font-size: 18px; letter-spacing: 0; margin-left: 3px; }
+
+/* The speed bar: one pip per speed, lit up to the fan's own. */
+.pips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; height: 8px; margin-top: 11px; max-width: 260px; }
+.pip { border-radius: 999px; background: var(--track); transition: background .2s; }
+.pip.lit { background: var(--air); }
+.pips.idle { opacity: .5; }
+.extras { margin-top: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.extras:empty { display: none; }
+
+/* No photo in the photos folder: a fan glyph that turns while the fan runs, faster at higher speeds (--turn, set in fan.ts). */
+.photo-fallback { display: grid; place-items: center; height: clamp(150px, 46cqi, 250px); color: var(--muted); justify-self: center; transform-origin: center; }
+.photo-fallback ha-icon { --mdc-icon-size: clamp(72px, 24cqi, 124px); }
+.photo-fallback.spinning { color: var(--air); }
+.photo-fallback[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .photo-fallback.spinning ha-icon { animation: turn var(--turn, 1.2s) linear infinite; }
+}
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* Footer: Swing and Tilt on the left, the off timer on the right. */
+footer { align-items: center; }
+.chips { display: flex; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border: 0; border-radius: 999px;
+  background: var(--well); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.chip.selected { box-shadow: none; }
+.chip ha-icon { --mdc-icon-size: 15px; }
+.chip:disabled { opacity: .5; cursor: default; }
+.chip.timer { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+@container (max-width: 320px) {
+  .segment { padding: 0 7px; }
+  .fan-tabs .tab .run { display: none; }
+  .chip { padding: 0 9px; }
+  .chip span { display: none; }
+  .pips { max-width: none; }
+}

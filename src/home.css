@@ -131,12 +131,12 @@ h1 { font-size: 40px; font-weight: 700; letter-spacing: -.035em; line-height: 1.
 .bento[data-ordered] { grid-auto-flow: dense; }
 .bento > .lights-section, .bento > .glances, .bento > .empty-room { grid-column: 1 / -1; }
 flatwhite-coffee-card, .media-card, flatwhite-humidifier-card, flatwhite-purifier-card, flatwhite-pet-card { min-height: 380px; }
-flatwhite-humidifier-card, flatwhite-purifier-card { min-height: 420px; }
+flatwhite-humidifier-card, flatwhite-purifier-card, flatwhite-fan-card { min-height: 420px; }
 /* Overview composition: weather wide beside the rooms; listening, coffee and TV; lights; dishwasher, car, vacuum. */
 .bento > flatwhite-weather-card { order: 1; grid-column: span 8; }
 .bento > .rooms-card { order: 2; }
 .bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 6; }
-.bento > flatwhite-eink-card, .bento > flatwhite-humidifier-card, .bento > flatwhite-purifier-card { order: 4; } /* same number as coffee: they follow it in code order */
+.bento > flatwhite-eink-card, .bento > flatwhite-humidifier-card, .bento > flatwhite-purifier-card, .bento > flatwhite-fan-card { order: 4; } /* same number as coffee: they follow it in code order */
 /* Climate: after the humidifiers on the overview. */
 .bento > flatwhite-climate-card, .bento > flatwhite-climate-scale-card, .bento > flatwhite-climate-rings-card, .bento > flatwhite-climate-airing-card, .bento > flatwhite-climate-advisor-card, .bento > flatwhite-climate-night-card, .bento > flatwhite-climate-heat-card { order: 5; }
 .bento > .lights-section { order: 7; }
