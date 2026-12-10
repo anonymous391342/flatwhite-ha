@@ -1,32 +1,56 @@
 /**
- * One light source for the whole dashboard.
+ * One light for the whole dashboard.
  *
- * Every registered glass panel gets, as inherited CSS custom properties:
- *   --px / --py   where the light falls on the panel, in panel pixels (specular highlight)
- *   --ang         the angle from the panel's centre to the light (brightest part of the rim)
+ * The glass reads, as inherited CSS custom properties:
+ *   --px / --py   where the light falls on a panel (specular highlight)
+ *   --ang         the direction of the light, for the brightest part of the rim
  *   --sx / --sy   unit vector pointing away from the light (which way the shadow falls)
  *
  * Only the light moves; panels and photos stay put (moving content is tiring to look at).
- * The light rests where the sun would be for the time of day, follows the
- * cursor on a Mac, and jumps to a fingertip on a tap before drifting home.
+ *
+ * The sun: at rest the light is the sun for the time of day, low on the left in the morning,
+ * overhead at noon, right in the evening. The sun is so far away that its rays are parallel, so
+ * every panel gets the same direction wherever it sits and however far the page is scrolled. Those
+ * values are written once, on the page, and inherited: a scroll costs the light nothing, and the
+ * shadows never shift when it stops.
+ *
+ * The lamp: a point light that fades in over the sun, at a fingertip for a moment after a tap,
+ * or under the cursor on a Mac when following is turned on (off by default, see `follow`). While
+ * it is lit each panel gets its own values, from its own position.
+ *
+ * Every frame the lamp moves restyles and repaints every panel, which a phone can't afford while
+ * it is also scrolling (issue #10: ~15 fps in the Android app). So on touch screens a scroll never
+ * moves the lamp, a scroll stops any drift in progress, and the panels are re-measured once the
+ * scroll settles. Values are written only when they change, and at most about 25 times a second
+ * while the lamp moves, because each write repaints every glass panel (expensive in Safari).
  * Nothing animates while nothing changes, so an always-on iPad stays idle.
  *
- * Every frame the light moves restyles and repaints every panel, which a phone can't afford while
- * it is also scrolling (issue #10: ~15 fps in the Android app). So on touch screens a scroll never
- * moves the light: the lamp answers taps, not the touch that starts a scroll; a scroll stops any
- * drift in progress; and the panels are re-measured once the scroll settles, not on every frame.
- *
- * Light values are also written only when they change, and at most about 25 times a second while
- * the light moves, because each write repaints every glass panel (expensive in Safari).
+ * Shadows stay behind the cards. A card's shadow is painted with the card, over anything painted
+ * before it. So each grid's cards are stacked by where they sit along the way the shadows fall:
+ * whatever a shadow falls onto is stacked above the card casting it (`order`).
  */
+/** The highest stacking level given to a card: below the room dock and the Customise layers (home.css). */
+export const MAX_STACK = 30;
 /** On touch screens, the panels are re-measured this long after the last scroll event. */
 export const SETTLE_MS = 150;
+/** How far toward the sun the highlight sits from a panel's centre, as a share of the panel's size. */
+const SPOT = 0.85;
 
 export class Lighting {
   private panels: HTMLElement[] = [];
   private rects = new Map<HTMLElement, DOMRect>();
+  /** Where the lamp is, and where it is heading, in viewport pixels. */
   private light = { x: 0, y: 0 };
   private target = { x: 0, y: 0 };
+  /** How much the lamp lights the panels, 0 (only the sun) to 1, and where that is heading. */
+  private lamp = 0;
+  private lampTarget = 0;
+  /** Panels given a stacking level by `order`, and the way the shadows fell then (in steps of 10°). */
+  private stacked: HTMLElement[] = [];
+  private stackedFor = NaN;
+  private stackDirty = true;
+  /** Whether the panels carry their own values (written while the lamp is lit), which hide the page's. */
+  private panelsLit = false;
   private raf = 0;
   private dirty = true;
   private pointerInside = false;
@@ -35,11 +59,12 @@ export class Lighting {
   private scrolling = false;
   private readonly canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
   private readonly still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Follow the mouse. Off, the sun lights the page alone: following repaints every glass panel
+   * up to 25 times a second just from moving the mouse around. */
+  private follow = false;
 
-  constructor(private host: HTMLElement) {
-    const rest = this.restPoint();
-    this.light = { ...rest };
-    this.target = { ...rest };
+  constructor(private host: HTMLElement, follow = false) {
+    this.follow = follow;
     host.addEventListener('pointermove', this.onMove, { passive: true });
     host.addEventListener('pointerleave', this.onLeave, { passive: true });
     host.addEventListener('click', this.onTap, { passive: true });
@@ -50,6 +75,8 @@ export class Lighting {
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    for (const p of this.stacked) p.style.removeProperty('z-index');
+    this.stacked = [];
     if (this.release) clearTimeout(this.release);
     if (this.settle) clearTimeout(this.settle);
     this.host.removeEventListener('pointermove', this.onMove);
@@ -60,21 +87,49 @@ export class Lighting {
     window.removeEventListener('resize', this.invalidate);
   }
 
-  /** Replace the set of lit panels (after each rebuild). */
-  setPanels(panels: HTMLElement[]) {
-    this.panels = panels;
-    this.invalidate();
+  /** Turn following the mouse on or off. Turned off, the lamp fades and the sun is left. */
+  setFollow(on: boolean) {
+    if (this.follow === on) return;
+    this.follow = on;
+    if (!on && this.pointerInside) {
+      this.pointerInside = false;
+      this.lampTarget = 0;
+      this.kick();
+    }
   }
 
-  /** Re-aim the resting light (called once a minute as the "sun" moves). */
+  /** Replace the set of lit panels (after each rebuild). */
+  setPanels(panels: HTMLElement[]) {
+    for (const p of this.stacked) p.style.removeProperty('z-index');
+    this.stacked = [];
+    this.stackedFor = NaN;
+    this.stackDirty = true;
+    this.panels = panels;
+    this.panelsLit = false;
+    this.dirty = true;
+    this.paintNow();
+  }
+
+  /** With only the sun lighting the page, paint at once rather than on the next frame, so a rebuilt page or a
+   * new sun never shows a frame of the old light; with the lamp lit, on the next frame as usual. */
+  private paintNow() {
+    if (this.lit() || this.scrolling) { this.kick(true); return; }
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.frame(true);
+  }
+
+  /** Light the page from this direction (a unit vector toward the sun), e.g. the real sun from
+   * Home Assistant; undefined goes back to the sun for the clock. */
+  setSun(dir: { x: number; y: number } | undefined) {
+    this.sunDir = dir;
+    this.paintNow();
+  }
+  private sunDir?: { x: number; y: number };
+
+  /** Move the sun on (called every 15 seconds; a write happens only when a value changes). */
   rest() {
-    if (this.release) return;
-    if (this.canHover && this.pointerInside) return;
-    const next = this.restPoint();
-    // Ignore sub-pixel drift: a minute's change of the sun is not worth a repaint.
-    if (Math.abs(next.x - this.target.x) < 3 && Math.abs(next.y - this.target.y) < 3) return;
-    this.target = next;
-    this.kick();
+    this.kick(true);
   }
 
   /** Sun position: low on the left in the morning, overhead at noon, right in the evening. */
@@ -84,10 +139,53 @@ export class Lighting {
     return { x: innerWidth * (0.08 + 0.84 * t), y: -innerHeight * (0.12 + 0.3 * Math.sin(Math.PI * t)) };
   }
 
-  private invalidate = () => { this.dirty = true; this.kick(true); };
+  /** Unit vector toward the sun: the way to the sun's position from the middle of the screen. */
+  private sun() {
+    if (this.sunDir) return this.sunDir;
+    const p = this.restPoint();
+    const dx = p.x - innerWidth / 2, dy = p.y - innerHeight / 2;
+    const len = Math.hypot(dx, dy) || 1;
+    return { x: dx / len, y: dy / len };
+  }
 
-  /** With a mouse the light keeps up with the page; on touch it waits until the scroll settles. */
+  private lit() { return this.lamp > 0 || this.lampTarget > 0; }
+
+  private invalidate = () => { this.dirty = true; this.stackDirty = true; this.kick(true); };
+
+  /** Stack the cards so their shadows stay behind their neighbours (see the top of this file): within each grid,
+   * the further along the way the shadows fall a card sits, the higher it is stacked. Where cards sit on screen,
+   * not their order in the page, which a saved order and the grid filling gaps can make differ. Redone when the
+   * shadows turn by about 10° or the layout changes; scrolling moves every card alike, so it never changes. */
+  private order(sun: { x: number; y: number }) {
+    const sx = -sun.x, sy = -sun.y; // the way shadows fall
+    const bearing = Math.round((Math.atan2(sy, sx) * 180) / Math.PI / 10);
+    if (bearing === this.stackedFor && !this.stackDirty) return;
+    // Not laid out yet (the card not on the page): leave it for a later frame.
+    if (!this.host.isConnected) return;
+    this.stackDirty = false;
+    this.stackedFor = bearing;
+    for (const p of this.stacked) p.style.removeProperty('z-index');
+    this.stacked = [];
+    // Siblings stack against each other, so each grid is ranked on its own.
+    const groups = new Map<Node, HTMLElement[]>();
+    for (const p of this.panels) {
+      if (!p.isConnected || !p.parentNode || p.matches('.rail,.dock')) continue;
+      const list = groups.get(p.parentNode) ?? [];
+      list.push(p);
+      groups.set(p.parentNode, list);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const along = list.map((p) => { const r = this.rect(p); return { p, at: (r.left + r.width / 2) * sx + (r.top + r.height / 2) * sy }; });
+      along.sort((a, b) => a.at - b.at);
+      along.forEach(({ p }, i) => { p.style.zIndex = String(Math.min(MAX_STACK, i + 1)); this.stacked.push(p); });
+    }
+  }
+
+
+  /** The sun doesn't care about scrolling. A lamp following the mouse keeps up with the page; on touch it waits until the scroll settles. */
   private onScroll = () => {
+    if (!this.lit()) return;
     if (this.canHover) { this.invalidate(); return; }
     if (!this.scrolling) {
       this.scrolling = true;
@@ -95,6 +193,7 @@ export class Lighting {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
       this.light = { ...this.target };
+      this.lamp = this.lampTarget;
     }
     if (this.settle) clearTimeout(this.settle);
     this.settle = setTimeout(this.onScrollEnd, SETTLE_MS);
@@ -109,17 +208,25 @@ export class Lighting {
     this.kick();
   };
 
+  /** Light the lamp at a point; it starts there rather than flying in from wherever it last was. */
+  private aim(x: number, y: number) {
+    this.target = { x, y };
+    if (!this.lamp) this.light = { x, y };
+    this.lampTarget = 1;
+    this.kick();
+  }
+
   private onMove = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse' && this.canHover) {
+    if (e.pointerType === 'mouse' && this.canHover && this.follow) {
       this.pointerInside = true;
-      this.target = { x: e.clientX, y: e.clientY - 120 };
-      this.kick();
+      this.aim(e.clientX, e.clientY - 120);
     }
   };
 
   private onLeave = () => {
+    if (!this.pointerInside) return;
     this.pointerInside = false;
-    this.target = this.restPoint();
+    this.lampTarget = 0;
     this.kick();
   };
 
@@ -129,12 +236,11 @@ export class Lighting {
     const type = (e as PointerEvent).pointerType;
     if (type ? type === 'mouse' : this.canHover) return;
     if (!e.clientX && !e.clientY) return;
-    // A tap is a little lamp: the glass lights up where the finger lands, then the sun returns.
+    // A tap is a little lamp: the glass lights up where the finger lands, then fades back to the sun.
     // It listens for the tap (click), not the touch, so the touch that starts a scroll doesn't light it.
-    this.target = { x: e.clientX, y: e.clientY - 60 };
+    this.aim(e.clientX, e.clientY - 60);
     if (this.release) clearTimeout(this.release);
-    this.release = setTimeout(() => { this.release = undefined; this.target = this.restPoint(); this.kick(); }, 1400);
-    this.kick();
+    this.release = setTimeout(() => { this.release = undefined; this.lampTarget = 0; this.kick(); }, 1400);
   };
 
   private rect(panel: HTMLElement) {
@@ -155,10 +261,20 @@ export class Lighting {
   }
 
   /** Set a custom property only when its value has changed since the last write. */
-  private write(panel: HTMLElement, index: number, value: string) {
-    // Compared with the panel's own inline style (cheap, no layout), so a value changed elsewhere is never skipped.
-    if (panel.style.getPropertyValue(VARS[index]) === value) return;
-    panel.style.setProperty(VARS[index], value);
+  private write(el: HTMLElement, index: number, value: string) {
+    // Compared with the element's own inline style (cheap, no layout), so a value changed elsewhere is never skipped.
+    if (el.style.getPropertyValue(VARS[index]) === value) return;
+    el.style.setProperty(VARS[index], value);
+  }
+
+  /** Light along `v` (a unit vector toward the light), with the highlight at (px, py). */
+  private apply(el: HTMLElement, v: { x: number; y: number }, px: string, py: string) {
+    const angle = Math.atan2(v.y, v.x);
+    this.write(el, 0, px);
+    this.write(el, 1, py);
+    this.write(el, 2, `${((angle * 180) / Math.PI + 90).toFixed(0)}deg`);
+    this.write(el, 3, (-v.x).toFixed(2));
+    this.write(el, 4, (-v.y).toFixed(2));
   }
 
   private frame(once: boolean) {
@@ -166,27 +282,46 @@ export class Lighting {
     const ease = this.still ? 1 : 0.16;
     this.light.x += (this.target.x - this.light.x) * ease;
     this.light.y += (this.target.y - this.light.y) * ease;
-    const moving = Math.abs(this.target.x - this.light.x) + Math.abs(this.target.y - this.light.y) > 0.6;
-    // Each write repaints every glass panel (shadow, highlight, backdrop blur), so while the light is
+    this.lamp += (this.lampTarget - this.lamp) * ease;
+    if (Math.abs(this.lampTarget - this.lamp) < 0.01) this.lamp = this.lampTarget;
+    const moving = this.lamp !== this.lampTarget
+      || (this.lamp > 0 && Math.abs(this.target.x - this.light.x) + Math.abs(this.target.y - this.light.y) > 0.6);
+    // Each write repaints every glass panel (shadow, highlight, backdrop blur), so while the lamp is
     // moving write at most about 25 times a second. The final position is always written.
     const now = performance.now();
     if (!once && moving && now - this.last < 40) { this.kick(); return; }
     this.last = now;
+
+    // The sun, once, on the page: every panel inherits it.
+    const sun = this.sun();
+    this.apply(this.host, sun, `${(50 + sun.x * SPOT * 100).toFixed(0)}%`, `${(50 + sun.y * SPOT * 100).toFixed(0)}%`);
+
+    if (this.lamp === 0) {
+      this.order(sun);
+      // Lamp out: hand the panels back to the page's sun.
+      if (this.panelsLit) {
+        for (const panel of this.panels) for (const name of VARS) panel.style.removeProperty(name);
+        this.panelsLit = false;
+      }
+      return;
+    }
+
+    // Lamp lit: each panel is lit from its own position, the lamp blended over the sun.
+    const w = this.lamp;
     for (const panel of this.panels) {
       if (!panel.isConnected) continue;
       const r = this.rect(panel);
       if (r.bottom < -200 || r.top > innerHeight + 200) continue;
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const dx = cx - this.light.x;
-      const dy = cy - this.light.y;
+      const dx = this.light.x - (r.left + r.width / 2);
+      const dy = this.light.y - (r.top + r.height / 2);
       const len = Math.hypot(dx, dy) || 1;
-      this.write(panel, 0, `${(this.light.x - r.left).toFixed(0)}px`);
-      this.write(panel, 1, `${(this.light.y - r.top).toFixed(0)}px`);
-      this.write(panel, 2, `${((Math.atan2(-dy, -dx) * 180) / Math.PI + 90).toFixed(0)}deg`);
-      this.write(panel, 3, (dx / len).toFixed(2));
-      this.write(panel, 4, (dy / len).toFixed(2));
+      const vx = sun.x * (1 - w) + (dx / len) * w, vy = sun.y * (1 - w) + (dy / len) * w;
+      const vlen = Math.hypot(vx, vy) || 1;
+      const px = r.width * (0.5 + sun.x * SPOT) * (1 - w) + (this.light.x - r.left) * w;
+      const py = r.height * (0.5 + sun.y * SPOT) * (1 - w) + (this.light.y - r.top) * w;
+      this.apply(panel, { x: vx / vlen, y: vy / vlen }, `${px.toFixed(0)}px`, `${py.toFixed(0)}px`);
     }
+    this.panelsLit = true;
     if (moving && !once) this.kick();
   }
 }

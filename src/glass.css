@@ -12,15 +12,15 @@
   --well: rgba(255, 255, 255, .42);
   --well-hover: rgba(255, 255, 255, .62);
   --raised: rgba(255, 255, 255, .86);
-  --rim: rgba(255, 255, 255, .95);
-  --rim-soft: rgba(255, 255, 255, .5);
+  --rim: color-mix(in srgb, var(--sun, #fff) 95%, transparent);
+  --rim-soft: color-mix(in srgb, var(--sun, #fff) 50%, transparent);
   --rim-low: rgba(255, 255, 255, .2);
   --drop: rgba(70, 20, 10, .32);
   --contact: rgba(60, 20, 10, .16);
   --thick: rgba(255, 255, 255, .16);
-  --spec: rgba(255, 255, 255, .42);
-  --sheen: rgba(255, 255, 255, .18);
-  --bevel-hi: rgba(255, 255, 255, .95);
+  --spec: color-mix(in srgb, color-mix(in srgb, var(--sun, #fff) 55%, #fff) 42%, transparent);
+  --sheen: color-mix(in srgb, color-mix(in srgb, var(--sun, #fff) 55%, #fff) 18%, transparent);
+  --bevel-hi: color-mix(in srgb, var(--sun, #fff) 95%, transparent);
   --bevel-lo: rgba(40, 30, 20, .1);
   --reflect: rgba(255, 255, 255, .22);
   --border: rgba(255, 255, 255, .55);
@@ -54,15 +54,15 @@
   --well: rgba(255, 238, 220, .09);
   --well-hover: rgba(255, 238, 220, .16);
   --raised: rgba(255, 236, 216, .2);
-  --rim: rgba(255, 255, 255, .42);
-  --rim-soft: rgba(255, 255, 255, .2);
+  --rim: color-mix(in srgb, var(--sun, #fff) 42%, transparent);
+  --rim-soft: color-mix(in srgb, var(--sun, #fff) 20%, transparent);
   --rim-low: rgba(255, 255, 255, .09);
   --drop: rgba(0, 0, 0, .55);
   --contact: rgba(0, 0, 0, .4);
   --thick: rgba(255, 255, 255, .05);
-  --spec: rgba(255, 255, 255, .13);
-  --sheen: rgba(255, 255, 255, .05);
-  --bevel-hi: rgba(255, 255, 255, .38);
+  --spec: color-mix(in srgb, color-mix(in srgb, var(--sun, #fff) 55%, #fff) 13%, transparent);
+  --sheen: color-mix(in srgb, color-mix(in srgb, var(--sun, #fff) 55%, #fff) 5%, transparent);
+  --bevel-hi: color-mix(in srgb, var(--sun, #fff) 38%, transparent);
   --bevel-lo: rgba(0, 0, 0, .35);
   --reflect: rgba(255, 255, 255, .1);
   --border: rgba(255, 255, 255, .14);
@@ -88,6 +88,10 @@
   --shadow: rgba(0, 0, 0, .45);
 }
 
+/* Daylight (home.ts) sets --sun on the page to the colour of the light outside: the rims take it on in full, the highlights
+ * across the glass about half of it, so the colour shows at the edges more than on the text.
+ * Without it they are white, as before. */
+
 /* The panel material: a slab of glass lit by one light (see light.ts).
  * Layers, back to front: tinted lens (blur + saturation) → edge thickness glow → specular
  * hotspot where the light falls (::after) → rim brightest on the side facing the light (::before).
@@ -106,9 +110,9 @@
     inset calc(var(--sx, 0) * 2.5px) calc(var(--sy, 1) * 2.5px) 2px -1px var(--bevel-hi),
     inset calc(var(--sx, 0) * -3px) calc(var(--sy, 1) * -3px) 6px -2px var(--bevel-lo),
     inset 0 0 26px var(--thick),
-    calc(var(--sx, 0) * 4px) calc(var(--sy, 1) * 4px + 3px) 8px -2px var(--contact),
-    calc(var(--sx, 0) * 16px) calc(var(--sy, 1) * 16px + 12px) 26px -10px var(--contact),
-    calc(var(--sx, 0) * 34px) calc(var(--sy, 1) * 34px + 30px) 70px -20px var(--drop);
+    calc(var(--sx, 0) * 4px * var(--len, 1)) calc(var(--sy, 1) * 4px * var(--len, 1) + 3px * var(--lift, 1)) 8px -2px var(--contact),
+    calc(var(--sx, 0) * 16px * var(--len, 1)) calc(var(--sy, 1) * 16px * var(--len, 1) + 12px * var(--lift, 1)) 26px -10px var(--contact),
+    calc(var(--sx, 0) * 34px * var(--len, 1)) calc(var(--sy, 1) * 34px * var(--len, 1) + 30px * var(--lift, 1)) 70px -20px var(--drop);
 }
 .pet::before, .tv::before, .vacuum::before, .dishwasher::before, .printer::before, .network::before, .energy::before, .tesla::before, .weather::before, .camera::before, .washer::before, .eink::before, ha-card.coffee::before, ha-card.humidifier::before, ha-card.purifier::before, ha-card.climate::before {
   content: '';
@@ -221,3 +225,8 @@ h2 { letter-spacing: -.022em; }
   .light, .glass.light, .signature.light { --glass: rgba(255, 255, 255, .95); --glass-strong: #fff; --muted: #2a313b; --rim-low: rgba(18, 22, 29, .38); }
   .dark, .glass.dark, .signature.dark { --glass: rgba(30, 22, 18, .96); --glass-strong: rgba(38, 28, 23, .98); --muted: #ece2d8; --rim-low: rgba(255, 255, 255, .5); }
 }
+
+/* Safari draws the frosted blur of a panel that has overflow: hidden as a square, ignoring its rounded corners,
+ * once the card is stacked (light.ts stacks cards so shadows stay behind each other). overflow: clip clips the
+ * content the same way without that bug. */
+ha-card.coffee, ha-card.purifier { overflow: clip; }

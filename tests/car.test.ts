@@ -473,7 +473,8 @@ describe('Wallbox readings alongside car telemetry', () => {
     expect(home.shadowRoot.querySelector('[data-key=tesla]')?.textContent).toContain('10.2 kW (wallbox)');
     expect(home.shadowRoot.querySelector('[data-key=energy-charger]')===null).toBe(true);
     home.hass={...hass,states:{...hass.states}};expect(home.shadowRoot.querySelector('flatwhite-tesla-card')===outer).toBe(true);
-    hass.states['binary_sensor.vr3_eingesteckt'].state='off';hass.states['binary_sensor.vr4_eingesteckt'].state='on';home.hass={...hass};
+    /* As Home Assistant sends it: a new states object, with new objects for the entities that changed (Home skips updates that change nothing it reads). */
+    hass.states={...hass.states,'binary_sensor.vr3_eingesteckt':{...hass.states['binary_sensor.vr3_eingesteckt'],state:'off'},'binary_sensor.vr4_eingesteckt':{...hass.states['binary_sensor.vr4_eingesteckt'],state:'on'}};home.hass={...hass};
     expect(children[0].shadowRoot.querySelector('.wallbox').hidden).toBe(true);expect(children[1].shadowRoot.querySelector('.wallbox').textContent).toContain('10.2 kW');
     outer.shadowRoot.querySelectorAll('[role=tab]')[1].click();expect(home.shadowRoot.querySelector('[data-key=tesla]')?.textContent).toContain('Partner car');
   });

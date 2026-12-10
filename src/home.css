@@ -36,6 +36,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 /* Coffee: latte by day, espresso with a crema glow by night. */
 .bd-coffee-layer { background: radial-gradient(75% 60% at 18% 0%, #fbf1e4 0%, transparent 62%), radial-gradient(60% 55% at 92% 100%, #b98a62 0%, transparent 70%), linear-gradient(165deg, #e6d3bc, #c9a585); }
 .dark .bd-coffee-layer { background: radial-gradient(70% 55% at 20% 0%, rgba(201, 142, 84, .42) 0%, transparent 62%), radial-gradient(65% 60% at 95% 100%, #4a2a1b 0%, transparent 70%), radial-gradient(50% 45% at 70% 35%, rgba(120, 70, 40, .35) 0%, transparent 70%), linear-gradient(165deg, #2d1e16, #130c08); }
+/* Daylight: a glow from where the sun is, in the colour of the light outside (home.ts writes --sun, --sun-glow, --sun-x, --sun-y),
+ * strongest when the sun is low; softer in dark mode. */
+.home.daylight .bd-daylight {
+  opacity: 1;
+  background:
+    radial-gradient(70% 65% at var(--sun-x, 50%) var(--sun-y, -20%), color-mix(in srgb, var(--sun, #fff) calc(var(--sun-glow, 0) * 170%), transparent) 0%, transparent 70%),
+    color-mix(in srgb, var(--sun, #fff) calc(var(--sun-glow, 0) * 30%), transparent);
+}
+.dark.daylight .bd-daylight { opacity: .7; }
+@media (prefers-reduced-motion: no-preference) { .bd-daylight { transition: opacity 1.2s ease; } }
 .scrim { opacity: 1 !important; background: linear-gradient(180deg, rgba(250, 248, 244, .34) 0%, rgba(250, 248, 244, .08) 34%, rgba(250, 248, 244, 0) 100%); }
 .dark .scrim { background: linear-gradient(180deg, rgba(14, 9, 6, .5) 0%, rgba(14, 9, 6, .28) 40%, rgba(14, 9, 6, .38) 100%); }
 
@@ -52,9 +62,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
     inset calc(var(--sx, 0) * 2.5px) calc(var(--sy, 1) * 2.5px) 2px -1px var(--bevel-hi),
     inset calc(var(--sx, 0) * -3px) calc(var(--sy, 1) * -3px) 6px -2px var(--bevel-lo),
     inset 0 0 26px var(--thick),
-    calc(var(--sx, 0) * 4px) calc(var(--sy, 1) * 4px + 3px) 8px -2px var(--contact),
-    calc(var(--sx, 0) * 16px) calc(var(--sy, 1) * 16px + 12px) 26px -10px var(--contact),
-    calc(var(--sx, 0) * 34px) calc(var(--sy, 1) * 34px + 30px) 70px -20px var(--drop);
+    calc(var(--sx, 0) * 4px * var(--len, 1)) calc(var(--sy, 1) * 4px * var(--len, 1) + 3px * var(--lift, 1)) 8px -2px var(--contact),
+    calc(var(--sx, 0) * 16px * var(--len, 1)) calc(var(--sy, 1) * 16px * var(--len, 1) + 12px * var(--lift, 1)) 26px -10px var(--contact),
+    calc(var(--sx, 0) * 34px * var(--len, 1)) calc(var(--sy, 1) * 34px * var(--len, 1) + 30px * var(--lift, 1)) 70px -20px var(--drop);
 }
 .rail::before, .dock::before, .media-card::before, .rooms-card::before, .light-tile::before, .glance::before, .empty-room::before, .weather-compact::before {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.6px; pointer-events: none; z-index: 3;
@@ -74,7 +84,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
  * No translateZ(0): it gave every blurred panel its own GPU layer, which is heavy on a wall tablet. */
 .tiltable { transform: scale(var(--press, 1)); }
 .tiltable.pressed { --press: .978; }
-.dock, .rail { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 0 22px var(--thick), calc(var(--sx, 0) * 4px) calc(var(--sy, 1) * 4px + 3px) 8px -2px var(--contact), calc(var(--sx, 0) * 30px) calc(var(--sy, 1) * 30px + 26px) 60px -16px var(--drop); }
+.dock, .rail { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 0 22px var(--thick), calc(var(--sx, 0) * 4px * var(--len, 1)) calc(var(--sy, 1) * 4px * var(--len, 1) + 3px * var(--lift, 1)) 8px -2px var(--contact), calc(var(--sx, 0) * 30px * var(--len, 1)) calc(var(--sy, 1) * 30px * var(--len, 1) + 26px * var(--lift, 1)) 60px -16px var(--drop); }
 
 /* ---------- Rail (appearance + backdrop) ---------- */
 .rail { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 9px; border-radius: 999px; }
@@ -84,6 +94,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   background: var(--well); box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low);
 }
 @media (hover: hover) { .theme-button:hover { background: var(--well-hover); } }
+.daylight-button.selected { background: var(--sun, var(--active)); color: #2b1a02; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 6px 18px -8px var(--sun, var(--glow)); }
+.light-button.selected { background: var(--active); color: var(--active-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 6px 18px -8px var(--glow); }
 .swatch {
   width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; background-size: cover; background-position: center;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45), 0 2px 6px rgba(0, 0, 0, .18);
@@ -227,7 +239,7 @@ h2 { font-size: 20px; letter-spacing: -.022em; font-weight: 650; margin: 0; }
 .light-tile.on .power-toggle { background: var(--active); color: var(--active-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 0 0 1px rgba(255, 255, 255, .2), 0 10px 26px -6px var(--glow); }
 .light-tile.on {
   box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 0 22px var(--thick),
-    calc(var(--sx, 0) * 3px) calc(var(--sy, 1) * 3px + 2px) 6px -2px var(--contact),
+    calc(var(--sx, 0) * 3px * var(--len, 1)) calc(var(--sy, 1) * 3px * var(--len, 1) + 2px * var(--lift, 1)) 6px -2px var(--contact),
     0 22px 60px -16px var(--glow), 0 6px 22px -10px var(--glow);
 }
 .light-tile.on::after {
@@ -273,7 +285,8 @@ h2 { font-size: 20px; letter-spacing: -.022em; font-weight: 650; margin: 0; }
 
 /* ---------- Room dock ---------- */
 .dock {
-  position: sticky; bottom: 28px; z-index: 5; align-self: center; margin-top: 30px;
+  /* Above the cards, which the light stacks up to level 30 (light.ts MAX_STACK) so their shadows stay behind each other. */
+  position: sticky; bottom: 28px; z-index: 32; align-self: center; margin-top: 30px;
   display: flex; gap: 4px; padding: 6px; border-radius: 999px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
 }
 /* Short pages (a room with one or two cards): the page column fills the screen and the dock sits at its foot,
@@ -305,7 +318,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 
 /* ---------- Customise mode ---------- */
 .customise-bar {
-  position: sticky; top: 12px; z-index: 20; display: flex; align-items: center; gap: 10px; margin: 0 4px 22px; padding: 7px 7px 7px 20px; border-radius: 999px;
+  position: sticky; top: 12px; z-index: 33; display: flex; align-items: center; gap: 10px; margin: 0 4px 22px; padding: 7px 7px 7px 20px; border-radius: 999px;
   background: var(--glass-strong); -webkit-backdrop-filter: blur(40px) saturate(160%); backdrop-filter: blur(40px) saturate(160%);
   box-shadow: inset 0 0 0 1px var(--rim-low), 0 18px 40px -18px var(--drop);
 }
@@ -367,7 +380,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
  * outline with a bar (grip, name, Move earlier / later, eye) and appliances a Show in room menu; the whole outline
  * drags. Hidden cards and left-out lights and speakers fade; their eyes stay clear so they can be brought back. */
 .home[data-customising] main { position: relative; }
-.edit-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; -webkit-user-select: none; user-select: none; }
+.edit-layer { position: absolute; inset: 0; z-index: 31; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .card-edit, .entity-edit { position: absolute; box-sizing: border-box; }
 .card-edit { pointer-events: auto; cursor: grab; border-radius: 30px; box-shadow: inset 0 0 0 2px var(--focus); display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; }
 .card-edit-bar, .card-room { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: 999px; background: var(--glass-strong); -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%); box-shadow: inset 0 0 0 1px var(--rim-low), 0 8px 20px -10px var(--drop); }
@@ -484,10 +497,17 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .activity-detail { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The vacuum prep pill has long room names, so it gets more width than the other pills. */
 .activity[data-key="vacuum-prep"] .activity-main { max-width: 430px; }
-/* Pills that need an answer breathe: a glow behind the pill, drawn as an outer shadow so it sits under the glass. */
-.activity.attention { animation: pill-breathe 2.4s ease-in-out infinite; }
-@keyframes pill-breathe { 0%, 100% { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-soft), 0 2px 4px -1px var(--contact), 0 14px 30px -14px var(--drop), 0 0 8px 1px color-mix(in srgb, var(--tone) 28%, transparent); } 50% { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-soft), 0 2px 4px -1px var(--contact), 0 14px 30px -14px var(--drop), 0 0 17px 5px color-mix(in srgb, var(--tone) 62%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .activity.attention { animation: none; box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-soft), 0 2px 4px -1px var(--contact), 0 14px 30px -14px var(--drop), 0 0 12px 3px color-mix(in srgb, var(--tone) 45%, transparent); } }
+/* Pills that need an answer breathe: a glow behind the pill, drawn as an outer shadow so it sits under the glass.
+ * The shadow is drawn once on a layer of its own and only that layer's opacity animates, so the browser can run
+ * the breathing without repainting the pill and its blurred glass on every frame (animating box-shadow repaints). */
+.activity.attention::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  box-shadow: 0 0 17px 5px color-mix(in srgb, var(--tone) 62%, transparent);
+  opacity: .45; will-change: opacity;
+  animation: pill-breathe 2.4s ease-in-out infinite;
+}
+@keyframes pill-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .activity.attention::after { animation: none; will-change: auto; opacity: .7; } }
 .activity-control { -webkit-appearance: none; appearance: none; width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--well); color: var(--fg); box-shadow: inset 0 0 0 1px var(--rim-low); margin-right: 2px; }
 @media (hover: hover) { .activity-control:hover { background: var(--well-hover); } }
 .tone-amber { --tone: #ff9f0a; } .tone-blue { --tone: #0a84ff; } .tone-teal { --tone: #30b0c7; } .tone-green { --tone: #30d158; }
