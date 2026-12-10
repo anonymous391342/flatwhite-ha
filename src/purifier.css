@@ -35,6 +35,27 @@ dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
 .segmented { flex-wrap: nowrap; }
 .control-row { min-width: 0; }
 
+/* The fan speed row only exists in Manual. Without it (data-speed=off on the card, set in purifier.ts) the mode row
+ * moves down into the speed row's slot, so it sits on the bottom line and the card keeps its height, and the reading
+ * and photo move down half as far, so they stay centred between the header and the controls. When Manual comes back,
+ * everything moves up and the speed row fades in just behind it.
+ * --slide is one stacked row plus coffee.css's 9px gap: both rows are a 33px segment in a group with 3px padding and
+ * a 1px border, so 41px tall. */
+.purifier { --slide: 50px; }
+.purifier[data-speed=off] .mode-row { transform: translateY(var(--slide)); }
+.purifier[data-speed=off] .body { transform: translateY(calc(var(--slide) / 2)); }
+.purifier[data-speed=off] .speed-row { opacity: 0; visibility: hidden; pointer-events: none; }
+/* Always stacked: coffee.css puts the two rows side by side on a wide card, but five named speeds don't fit beside the
+ * modes (Turbo ran off the card), so the purifier keeps one row above the other at every width. */
+@container (min-width: 500px) { .controls { grid-template-columns: 1fr; gap: 9px; } }
+@media (prefers-reduced-motion: no-preference) {
+  /* Appearing: the mode row and the reading move up first, then the speed row fades in behind them. */
+  .purifier[data-animated] :is(.mode-row, .body) { transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+  .purifier[data-animated] .speed-row { transition: opacity .32s ease .14s, visibility 0s linear 0s; }
+  /* Going away: the speed row fades out quickly, then hides; the rest slides down in the same moment. */
+  .purifier[data-animated][data-speed=off] .speed-row { transition: opacity .18s ease, visibility 0s linear .18s; }
+}
+
 /* The device lock at the end of the mode selector: an icon only, set slightly apart from the modes. */
 .segment.lock { margin-left: 4px; padding: 0 10px; display: inline-grid; place-items: center; }
 .segment.lock ha-icon { --mdc-icon-size: 16px; }

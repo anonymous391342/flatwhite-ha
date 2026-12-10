@@ -320,7 +320,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
 
     // Controls: the mode, then the fan speed
     const controls = el('div', 'controls');
-    const modeRow = el('div', 'control-row');
+    const modeRow = el('div', 'control-row mode-row');
     modeRow.append(el('span', '', 'Mode'));
     const modes = el('div', 'segmented modes-group');
     modes.setAttribute('role', 'group');
@@ -328,7 +328,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
     this.nodes.modes = modes;
     modeRow.append(modes);
 
-    // Only shown in Manual; it keeps its space otherwise, so the card does not change size.
+    // Only shown in Manual. Without it the mode row slides down into its place, so the card never changes size (purifier.css).
     const speedRow = el('div', 'control-row speed-row');
     this.nodes.speedRow = speedRow;
     speedRow.append(el('span', '', 'Fan'));
@@ -555,7 +555,14 @@ export class FlatwhitePurifierCard extends HTMLElement {
       setAttr(b, 'aria-pressed', String(selected));
       b.disabled = busy;
     }
-    this.nodes.speedRow.style.visibility = s.on && manual ? '' : 'hidden';
+    // No speed selector: the mode row moves down into its slot and the speed row fades out (purifier.css).
+    // The first render takes its place without animating; later changes slide and fade.
+    // The reading and photo move down half as far, so they stay centred between the header and the controls.
+    // Kept as attributes on the card: its class list is rewritten on every update.
+    const noSpeed = !(s.on && manual);
+    setAttr(this.nodes.card, 'data-speed', noSpeed ? 'off' : 'on');
+    if (this.nodes.speedRow.inert !== noSpeed) this.nodes.speedRow.inert = noSpeed;
+    if (!this.nodes.card.hasAttribute('data-animated')) requestAnimationFrame(() => this.nodes.card.setAttribute('data-animated', ''));
 
     // The dot says how the filter is doing; the percentage stays in the tooltip.
     this.mark('filter', s.due ? 'refill' : !Number.isFinite(s.filter) ? 'inactive' : s.filter <= 25 ? 'waiting' : 'ready', 'Filter',

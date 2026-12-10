@@ -147,7 +147,7 @@ and the cards pick them up. Transparent PNG or WebP cut-outs look best. Any file
 | `tv.webp` | TV card; also set `tv_screen` so the daily picture lands on its screen |
 | `homepod-mini.webp`, `sonos-one.webp`, `speaker.webp` | Speaker picker |
 | `coffee-<model>-<finish>.webp` | Coffee card, e.g. `coffee-micra-cream.webp` (models `micra`, `mini`, `mini-r`) |
-| `blue-air-signature-large.webp`, `air-purifier.webp` | Air purifier card (the first one found is used; without either it shows an icon) |
+| `blue-air-signature-large.webp`, `air-purifier.webp` | Air purifier card (the first one found is used; without either it shows an icon). With several purifiers, give each its own `photo:` |
 | `wordmark-<model>.svg`, `la-marzocco.svg` | Optional logos on the coffee card (used as masks, so any single-colour SVG works) |
 
 **Photos by model.** Speakers, screens and lights also look for a photo of their own model, named after the maker (the first word of the manufacturer in Home Assistant's device page) and the model, lower case with dashes. A model's photo wins over the generic one above; without either the tile keeps its icon.
@@ -218,10 +218,15 @@ name: Alex                      # greeting; defaults to your HA user's first nam
 weather: weather.forecast_home
 coffee:
   entity: switch.my_linea_micra   # the machine's main switch
-purifier:                       # Blueair; a list works too, one per purifier
-  fan: fan.blue_signature       # everything else is derived: sensor.blue_signature_pm2_5, _filter_life, switch.…_child_lock (the lock button)
-  room: living_room             # the room page that shows it (the overview always does)
-  # demo: true                  # keep the sample readings even once the device is there
+purifier:                       # Blueair: one entry per purifier; every one shows on the overview, each on its own room page
+  - fan: fan.living_room_purifier   # everything else is derived: sensor.…_pm2_5, _filter_life, switch.…_child_lock (the lock button)
+    room: living_room
+    photo: blue-air-signature-large.webp
+  - fan: fan.bedroom_purifier
+    room: bedroom
+    photo: blue-air-signature-tall.webp
+    # demo: true                # keep the sample readings even once the device is there
+  # a single purifier can also be written without the list: purifier: { fan: …, room: … }
 rooms:                          # ids are your area ids, so lights it finds land in the right room
   - { id: living_room, name: Living room, icon: mdi:sofa-outline }
   - { id: kitchen, name: Kitchen, icon: mdi:countertop-outline }
