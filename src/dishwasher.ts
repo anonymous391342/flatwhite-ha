@@ -1,4 +1,5 @@
 import { el, icon, button, connected, emitError, loadPrefs, savePrefs, setChildren, setText, type Hass, type Entity } from './types';
+import { SWITCH_CSS } from './appliance-switch';
 import css from './dishwasher.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
@@ -140,6 +141,8 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private sheet?: HTMLDialogElement;
   private sizeInput?: HTMLInputElement;
   private busy = false;
+  /** Running, or finished and waiting to be unloaded: the Appliances card's switch marks the dishwasher with a dot. */
+  active = false;
   private confirmStop = 0;
   private confirmTimer?: ReturnType<typeof setTimeout>;
 
@@ -187,7 +190,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private build() {
     if (this.nodes.card || !this.config.prefix) return;
     const style = el('style');
-    style.textContent = css + glass + dotCss('dishwasher') + `.dishwasher.miele { grid-template-rows: auto minmax(100px, 1fr) auto; }`;
+    style.textContent = css + glass + dotCss('dishwasher') + `.dishwasher.miele { grid-template-rows: auto minmax(100px, 1fr) auto; }` + SWITCH_CSS;
     const card = el('article', 'dishwasher light');
     this.nodes.card = card;
 
@@ -300,7 +303,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.sizeInput = sizeRange;
     sizeLabel.append(sizeRange);
     sheet.append(sizeLabel);
-    sheet.append(el('p', 'sheet-note', 'Saved on this browser. Leave a field empty to use the default.'));
+    sheet.append(el('p', 'sheet-note', 'Saved in this browser. Leave a field empty to use the default.'));
     sheet.addEventListener('click', (e) => {
       const r = sheet.getBoundingClientRect();
       const m = e as MouseEvent;
@@ -312,7 +315,32 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.applyAppearance();
   }
 
-  private openSettings() {
+  /**
+   * The Appliances card's switch (appliance.ts), in the header in place of the settings button, with this card's door
+   * chip moved to the footer, between the two consumables (rinse aid and salt); undefined takes the switch out and puts the chip back.
+   */
+  mountSwitch(node: HTMLElement | undefined) {
+    this.build();
+    const head = this.nodes.settings?.parentElement;
+    const chip = this.nodes.door;
+    const foot = this.nodes.footer;
+    if (!head || !chip || !foot) return;
+    if (node) {
+      head.insertBefore(node, this.nodes.settings);
+      // A Home Connect dishwasher shows its programs instead of a footer, so there the chip stays in the header.
+      if (this.config.brand !== 'home_connect') {
+        const first = foot.firstElementChild;
+        if (first) first.after(chip);
+        else foot.append(chip);
+      }
+    } else {
+      head.append(chip);
+      head.querySelector(':scope > .appliance-switch')?.remove();
+    }
+  }
+
+  /** Opens the Machine settings sheet (also from the Appliances card's switch). */
+  openSettings() {
     for (const [key, input] of Object.entries(this.inputs)) input.value = this.prefs[key] ?? '';
     if (this.sizeInput) this.sizeInput.value = String(Math.round(this.imageScale * 100));
     this.sheet?.showModal();
@@ -390,6 +418,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const s = this.read();
     const live = connected(this.data);
     const running = RUNNING.has(s.op);
+    this.active = running || s.op === 'finished';
     const current = running && s.active && s.active !== 'unknown' ? s.active : s.selected;
 
     setText(n.name, this.prefs.name || this.config.name || 'Dishwasher');

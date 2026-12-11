@@ -527,7 +527,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
           ? `Filter life is down to ${Math.round(s.filter)}%`
           : 'The filter has reached the end of its life'
         : !s.on
-          ? 'Standby · the fan is not running'
+          ? 'Standby · fan not running'
           : [MODE_LABELS[s.mode] ?? '', manual && Number.isFinite(s.speed) ? `fan ${speedLabel(s.speed, s.speeds).toLowerCase()}` : 'fan follows the air']
               .filter(Boolean)
               .join(' · ');
@@ -591,12 +591,12 @@ export class FlatwhitePurifierCard extends HTMLElement {
     }
     if (this.lockButton) {
       const lock = this.lockButton;
-      const label = s.lock ? 'Unlock the device buttons' : 'Lock the device buttons';
+      const label = s.lock ? 'Unlock the purifier buttons' : 'Lock the purifier buttons';
       setChildren(lock, String(s.lock), () => [icon(s.lock ? 'mdi:lock' : 'mdi:lock-open-variant-outline')]);
       lock.classList.toggle('selected', s.lock);
       setAttr(lock, 'aria-pressed', String(s.lock));
       setAttr(lock, 'aria-label', label);
-      setAttr(lock, 'title', s.lock ? 'Device locked' : 'Device unlocked');
+      setAttr(lock, 'title', s.lock ? 'Purifier buttons locked' : 'Purifier buttons unlocked');
       lock.disabled = !s.online || this.pending || (!s.sample && !this.entity(this.ids.lock));
     }
 
@@ -631,7 +631,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
 
     // The dot says how the filter is doing; the percentage stays in the tooltip.
     this.mark('filter', s.due ? 'refill' : !Number.isFinite(s.filter) ? 'inactive' : s.filter <= 25 ? 'waiting' : 'ready', 'Filter',
-      s.due ? 'Filter: replace it' : months ? `Filter: about ${months} ${months === 1 ? 'month' : 'months'} left` : Number.isFinite(s.filter) ? `Filter: ${Math.round(s.filter)}%` : 'Filter');
+      s.due ? 'Filter: replace now' : months ? `Filter: about ${months} ${months === 1 ? 'month' : 'months'} left` : Number.isFinite(s.filter) ? `Filter: ${Math.round(s.filter)}%` : 'Filter');
 
     this.nodes.badge.hidden = !s.sample;
 
@@ -690,7 +690,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
     try {
       await action();
     } catch {
-      this.error = 'Could not update the purifier. Try again.';
+      this.error = 'Couldn\'t update the purifier. Try again.';
     } finally {
       this.pending = false;
       this.update();

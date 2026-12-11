@@ -236,7 +236,7 @@ export class FlatwhiteNetworkCard extends HTMLElement {
       const fmt = new Intl.NumberFormat(locale);
       setText(n.dnsTitle, on ? 'Ad blocking on' : sw.state === 'off' ? 'Ad blocking paused' : 'Ad blocking');
       setText(n.dnsSub, Number.isFinite(blocked) && Number.isFinite(total) && total > 0
-        ? `${fmt.format(blocked)} blocked in 24h · ${Math.round((blocked / total) * 100)}%`
+        ? `${fmt.format(blocked)} blocked in 24 h · ${Math.round((blocked / total) * 100)}%`
         : 'Technitium');
       n.dns.classList.toggle('off', !on);
       n.toggle.classList.toggle('on', on);

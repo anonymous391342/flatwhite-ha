@@ -1,4 +1,5 @@
 import { el, icon, button, connected, loadPrefs, savePrefs, type Hass, type Entity } from './types';
+import { SWITCH_CSS } from './appliance-switch';
 import css from './washer.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
@@ -81,6 +82,8 @@ export class FlatwhiteWasherCard extends HTMLElement {
   private inputs: Record<string, HTMLInputElement> = {};
   private sheet?: HTMLDialogElement;
   private sizeInput?: HTMLInputElement;
+  /** Running, or finished and waiting to be unloaded: the Appliances card's switch marks the washer with a dot. */
+  active = false;
 
   static get observedAttributes() { return ['appearance']; }
   attributeChangedCallback() { this.applyAppearance(); }
@@ -116,7 +119,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
   private build() {
     if (this.nodes.card || !this.config.prefix) return;
     const style = el('style');
-    style.textContent = css + glass + dotCss('washer');
+    style.textContent = css + glass + dotCss('washer') + SWITCH_CSS;
     const card = el('article', 'washer light');
     this.nodes.card = card;
 
@@ -155,6 +158,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     stage.append(product, glyph);
 
     const footer = el('footer', 'consumables');
+    this.nodes.footer = footer;
     footer.setAttribute('aria-label', 'Detergent');
     for (const slot of DETERGENT_SLOTS) {
       const item = el('span', 'consumable');
@@ -221,7 +225,29 @@ export class FlatwhiteWasherCard extends HTMLElement {
     this.applyAppearance();
   }
 
-  private openSettings() {
+  /**
+   * The Appliances card's switch (appliance.ts), in the header in place of the settings button, with this card's door
+   * chip moved to the footer, between the two TwinDos levels; undefined takes the switch out and puts the chip back.
+   */
+  mountSwitch(node: HTMLElement | undefined) {
+    this.build();
+    const head = this.nodes.settings?.parentElement;
+    const chip = this.nodes.chip;
+    const foot = this.nodes.footer;
+    if (!head || !chip || !foot) return;
+    if (node) {
+      head.insertBefore(node, this.nodes.settings);
+      const first = foot.firstElementChild;
+      if (first) first.after(chip);
+      else foot.append(chip);
+    } else {
+      head.append(chip);
+      head.querySelector(':scope > .appliance-switch')?.remove();
+    }
+  }
+
+  /** Opens the Machine settings sheet (also from the Appliances card's switch). */
+  openSettings() {
     for (const [key, input] of Object.entries(this.inputs)) input.value = this.prefs[key] ?? '';
     if (this.sizeInput) this.sizeInput.value = String(Math.round(this.imageScale * 100));
     this.sheet?.showModal();
@@ -241,6 +267,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     const s = read((id) => this.data?.states[id], p);
     const live = connected(this.data);
     const running = RUNNING.has(s.op);
+    this.active = running || s.op === 'finished';
     const unavailable = !live || s.op === 'unavailable';
 
     n.name.textContent = this.prefs.name || this.config.name || 'Washing machine';
@@ -276,7 +303,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     n.ring.hidden = !running && s.op !== 'finished';
     n.product.style.zoom = String(this.imageScale);
 
-    const chip = s.problem ? 'Check machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';
+    const chip = s.problem ? 'Check the machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';
     n.chip.textContent = chip;
     n.chip.hidden = !chip;
     n.chip.classList.toggle('warn', s.problem);

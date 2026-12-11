@@ -134,7 +134,7 @@ export class ClimateControls {
       await hass.callService('climate', service, {entity_id: id, ...data});
     } catch {
       if (edit && this.edits.get(id) === edit) this.cancel(id);
-      this.error('The climate device did not respond. Please try again.');
+      this.error('The climate device didn\'t respond. Try again.');
     }
     this.refresh();
   }

@@ -453,9 +453,9 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
       : refill
         ? 'Refill water'
         : filter
-          ? 'Quick Dry Mode'
+          ? 'Quick dry'
         : this.manual
-          ? 'Manual Mode'
+          ? 'Manual mode'
         : held && !on
           ? 'Paused'
         : !hasTarget
@@ -466,7 +466,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     let detail = '';
     if (!online) detail = 'Check the Home Assistant connection';
     else if (refill) detail = 'Fill the water tank to continue';
-    else if (held && !on && !filter) detail = 'Held off while the laundry dries';
+    else if (held && !on && !filter) detail = 'Paused while the laundry dries';
     else if (eta !== undefined) detail = `About ${Math.max(1, Math.round(eta))} min to ${target}%`;
     this.nodes.status.textContent = status;
     this.nodes.detail.textContent = detail;
@@ -518,7 +518,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
         : filter
           ? 'Filter drying'
           : held
-            ? 'Laundry Mode'
+            ? 'Laundry mode'
             : 'Automatic';
     this.nodes.automatic.setAttribute('aria-disabled', String(busy));
     this.nodes.automatic.setAttribute('aria-pressed', String(held || filter || manual));
@@ -630,7 +630,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     try {
       await action();
     } catch {
-      this.error = 'Could not update the humidifiers. Try again.';
+      this.error = 'Couldn\'t update the humidifiers. Try again.';
     } finally {
       this.pending = false;
       this.update();

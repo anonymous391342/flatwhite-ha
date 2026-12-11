@@ -1,0 +1,116 @@
+/* Lights card, a room at a time. Only what differs from the coffee card; the layout and theme tokens come from coffee.css
+ * and glass.css. The room switch is the fan card's (fan.css), in the lights' amber (glass.css --active) instead of blue. */
+ha-card.room-lights { grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; }
+ha-card.room-lights > [hidden] { display: none; }
+
+/* The room switch in the title bar, with the power button at its end. Many rooms scroll sideways inside it; the power
+ * button stays put. It gives way before the heading does. */
+header { min-width: 0; }
+.room-tabs { flex: 0 1 auto; min-width: 0; max-width: 72%; flex-wrap: nowrap; align-items: center; }
+.tab-strip {
+  display: flex; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-behavior: smooth;
+  /* The strip fades out at the edge where more rooms wait, rather than cutting a name in half. */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
+}
+.tab-strip::-webkit-scrollbar { display: none; }
+.tab-strip[hidden] { display: none; }
+.room-tabs .tab { flex: none; gap: 6px; font-size: 12px; font-weight: 600; max-width: 150px; }
+.room-tabs .tab span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-tabs .tab + .tab { margin-left: 2px; }
+/* The segments and the power button exactly as on the fan card (fan.css): no minimum width (coffee.css gives 38px), so
+ * the 33px power button is round. */
+.room-tabs .segment { min-width: 0; padding: 0 9px; }
+.room-tabs .power { flex: none; width: 33px; padding: 0; margin-left: 4px; }
+.room-tabs .power ha-icon { --mdc-icon-size: 17px; }
+/* The picked room in the lights' amber, flat like the fan card's selection. */
+.room-tabs .tab.selected { background: var(--active); color: var(--active-fg); }
+.room-tabs .power.on { background: var(--active); color: var(--active-fg); box-shadow: 0 6px 16px -8px var(--glow); }
+/* A dot on each room with a light on, so the rest of the home shows without switching to it. */
+.tab .run { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .25; flex: none; }
+.tab.running .run { background: var(--active); opacity: 1; box-shadow: 0 0 0 2px var(--well); }
+.tab.running.selected .run { background: var(--active-fg); box-shadow: none; }
+
+/* The room at a glance: how many lights are on and how bright. */
+.summary { min-width: 0; }
+.summary .status { font-size: 22px; }
+
+/* A row per light: the bulb switches it, the capsule sets its brightness, the dots open Home Assistant's dialog. */
+.list {
+  display: grid; gap: 8px; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  margin: 0 -6px; padding: 2px 6px; scrollbar-width: thin;
+}
+.row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 30px; gap: 8px; align-items: center; min-width: 0; }
+.row .bulb {
+  width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; color: var(--fg); cursor: pointer;
+  background: var(--well); box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low);
+}
+.row .bulb ha-icon { --mdc-icon-size: 21px; }
+.row.on .bulb { background: var(--active); color: var(--active-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 8px 20px -8px var(--glow); }
+@media (hover: hover) { .row:not(.on) .bulb:hover:not(:disabled) { background: var(--well-hover, var(--well)); } }
+.row .more { width: 30px; height: 30px; border: 0; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+.row .more ha-icon { --mdc-icon-size: 17px; }
+.row.offline { opacity: .55; }
+
+/* The lock, on off lights only: open, automations may turn the light on; closed (kept off), they leave it off. */
+.row.lockable { grid-template-columns: 44px minmax(0, 1fr) 30px 30px; }
+.row .lock {
+  width: 30px; height: 30px; border: 0; padding: 0; border-radius: 50%; background: transparent; color: var(--muted);
+  display: grid; place-items: center; cursor: pointer;
+}
+.row .lock[hidden] { display: none; }
+.row .lock ha-icon { --mdc-icon-size: 17px; }
+.row .lock.kept { background: var(--well); color: var(--fg); box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low); }
+@media (hover: hover) { .row .lock:hover { color: var(--fg); } }
+
+/* The capsule: amber up to the light's level (--lv, set in room-lights.ts). --fw-level is a registered <percentage>,
+ * which is what lets the fill ease to a new level; while a finger drags it follows at once (.live). */
+.track { --lv: 0%; position: relative; min-width: 0; height: 44px; border-radius: 999px; }
+.track input[type=range] {
+  --h: 44px; display: block; width: 100%; --fill: var(--active); --fw-level: var(--lv);
+  background: linear-gradient(90deg, var(--fill) 0 var(--fw-level), var(--track) var(--fw-level) 100%);
+}
+.track.switch {
+  display: block; width: 100%; padding: 0; border: 0; cursor: pointer; font: inherit; --fw-level: var(--lv);
+  background: linear-gradient(90deg, var(--active) 0 var(--fw-level), var(--track) var(--fw-level) 100%);
+  box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 2px rgba(0, 0, 0, .06);
+}
+/* The name and level over the capsule. The second copy, in the dark ink that reads on amber, shows only over the fill. */
+.track .label {
+  position: absolute; inset: 0; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  pointer-events: none; font-size: 13px; font-weight: 600; color: var(--fg);
+}
+.track .label.over { color: var(--active-fg); clip-path: inset(0 calc(100% - var(--fw-level)) 0 0); --fw-level: var(--lv); }
+.track .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track .level-text { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.track .label.over .level-text { color: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .track input[type=range], .track.switch, .track .label.over { transition: --fw-level .6s cubic-bezier(.16, 1, .3, 1); }
+  .track.live input[type=range], .track.live .label.over { transition: none; }
+}
+
+/* Footer: Dim and Bright on the left, the rest of the home on the right. */
+footer { align-items: center; }
+.chips { display: flex; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border: 0; border-radius: 999px;
+  background: var(--well); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.chip[hidden] { display: none; }
+.chip ha-icon { --mdc-icon-size: 15px; }
+.chip:disabled { opacity: .5; cursor: default; }
+.home-count { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* A narrow card: the room switch takes the top line on its own, full width, and the title sits below it. Only with rooms
+ * on the switch: a single room keeps the title and power side by side. */
+@container (max-width: 520px) {
+  header:has(.tab-strip:not([hidden])) { flex-direction: column; align-items: stretch; gap: 12px; }
+  header:has(.tab-strip:not([hidden])) .room-tabs { order: -1; max-width: none; width: 100%; }
+  .tab-strip { flex: 1; }
+}
+@container (max-width: 320px) {
+  .row { grid-template-columns: 40px minmax(0, 1fr); }
+  .row.lockable { grid-template-columns: 40px minmax(0, 1fr) 30px; }
+  .row .more { display: none; }
+  .row .bulb { width: 40px; height: 40px; }
+  .chip span { display: none; }
+}

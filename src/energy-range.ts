@@ -93,7 +93,7 @@ export class WindowCache<T> {
     if ((!force && this.done.has(key)) || this.pending.has(key)) return false;
     const p = this.fetch(from, to)
       .then(v => { this.done.set(key, v); this.errors.delete(key); })
-      .catch((e: any) => { this.errors.set(key, e?.message || 'Could not read the energy statistics.'); })
+      .catch((e: any) => { this.errors.set(key, e?.message || 'Couldn\'t read the energy statistics.'); })
       .finally(() => this.pending.delete(key));
     this.pending.set(key, p);
     await p;

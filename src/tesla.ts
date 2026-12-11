@@ -139,7 +139,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
   attributeChangedCallback() { this.applyAppearance(); }
 
   setConfig(config: TeslaConfig) {
-    if (!hasCar(config)) throw new Error('Set the Tesla entity prefix, e.g. my_model_3 (or the car\'s entities).');
+    if (!hasCar(config)) throw new Error('Set the Tesla entity prefix, e.g. "my_model_3", or the car\'s entities.');
     this.config = { ...config };
     const fleet = !!config.vehicles?.length && config.vehicles.length > 1;
     if (!fleet && this.fleet) { this.root.replaceChildren();this.fleet=undefined;this.vehicleCards.clear();this.vehicleTabs.clear();this.nodes={};this.actionButtons={}; }

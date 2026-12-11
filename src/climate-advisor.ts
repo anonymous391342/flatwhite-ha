@@ -37,7 +37,7 @@ interface RoomNodes {
 function advise(co2: number, rh: number, inAH: number, outAH: number): Advice {
   if (!Number.isFinite(outAH)) return { text: '—', dot: 'none' };
   const wantAir = (Number.isFinite(co2) && co2 >= 1000) || (Number.isFinite(rh) && rh > 55);
-  if (!wantAir) return { text: 'No need', dot: 'good' };
+  if (!wantAir) return { text: 'No need to air', dot: 'good' };
   if (!Number.isFinite(inAH)) return { text: 'Air when you can', dot: 'warn' };
   if (outAH < inAH - 0.5) return { text: 'Open window', dot: 'warn' };
   return { text: 'Keep closed', dot: 'none' };
@@ -172,7 +172,7 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
       const margin = outT - inTd;
       const risk = Number.isFinite(margin) && margin <= 0;
       dot.dataset.state = risk ? 'high' : advice.dot;
-      if (!Number.isFinite(outT)) dewLine.textContent = 'Set outdoor: to a weather entity';
+      if (!Number.isFinite(outT)) dewLine.textContent = 'Set outdoor: to a weather entity.';
       else if (Number.isFinite(inTd)) dewLine.textContent = `Dew point ${inTd.toFixed(1)} °C · outside ${outT.toFixed(1)} °C`;
       else dewLine.textContent = `Outside ${outT.toFixed(1)} °C`;
     }

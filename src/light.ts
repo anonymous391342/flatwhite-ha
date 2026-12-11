@@ -27,7 +27,9 @@
  *
  * Shadows stay behind the cards. A card's shadow is painted with the card, over anything painted
  * before it. So each grid's cards are stacked by where they sit along the way the shadows fall:
- * whatever a shadow falls onto is stacked above the card casting it (`order`).
+ * whatever a shadow falls onto is stacked above the card casting it (`order`). The sun gives every card the same
+ * shadow direction, the lamp gives each its own, pointing away from the lamp; either way a card is stacked above
+ * the ones whose shadows can reach it, so a shadow always falls behind its neighbours and never onto their faces.
  */
 /** The highest stacking level given to a card: below the room dock and the Customise layers (home.css). */
 export const MAX_STACK = 30;
@@ -47,7 +49,7 @@ export class Lighting {
   private lampTarget = 0;
   /** Panels given a stacking level by `order`, and the way the shadows fell then (in steps of 10°). */
   private stacked: HTMLElement[] = [];
-  private stackedFor = NaN;
+  private stackedFor = '';
   private stackDirty = true;
   private sizes?: ResizeObserver;
   /** Whether the panels carry their own values (written while the lamp is lit), which hide the page's. */
@@ -104,7 +106,7 @@ export class Lighting {
   setPanels(panels: HTMLElement[]) {
     for (const p of this.stacked) p.style.removeProperty('z-index');
     this.stacked = [];
-    this.stackedFor = NaN;
+    this.stackedFor = '';
     this.stackDirty = true;
     this.panels = panels;
     this.panelsLit = false;
@@ -167,9 +169,20 @@ export class Lighting {
   /** Stacks `list` (siblings) so that whatever a shadow can fall onto lies above the card casting it: the card next
    * to it on the shadow side, the one below it, and the one diagonally below on the shadow side. Where nothing
    * decides, the one further along the way the shadows fall goes higher. Positions on screen, not page order. */
-  private rankAlongShadows(list: HTMLElement[], sx: number, sy: number) {
+  private rankAlongShadows(list: HTMLElement[], sx: number, sy: number, w = 0) {
     const rects = list.map((p) => this.rect(p));
     const n = list.length, slack = 4;
+    // Which way each card's shadow falls, and how far along it the card sits. The sun is the same for every card;
+    // the lamp, blended over it exactly as the panels are lit, points each card's shadow away from the lamp.
+    const centres = rects.map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }));
+    const dirs = centres.map((c) => {
+      if (w <= 0) return { x: sx, y: sy };
+      const ax = c.x - this.light.x, ay = c.y - this.light.y;
+      const away = Math.hypot(ax, ay) || 1;
+      const x = sx * (1 - w) + (ax / away) * w, y = sy * (1 - w) + (ay / away) * w;
+      const len = Math.hypot(x, y) || 1;
+      return { x: x / len, y: y / len };
+    });
     const above: number[][] = list.map(() => []); // above[i]: the ones that must be stacked over i
     const below = new Array(n).fill(0);           // how many must be stacked under each
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -177,11 +190,14 @@ export class Lighting {
       const a = rects[i], b = rects[j];
       const sideBySide = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
       const stacked = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0;
-      const onShadowSide = sx < -0.05 ? b.right <= a.left + slack : sx > 0.05 ? b.left >= a.right - slack : false;
-      const underneath = sy > 0.05 && b.top >= a.bottom - slack;
+      const d = dirs[i]; // the way i's own shadow falls: what it can reach is stacked above it
+      const onShadowSide = d.x < -0.05 ? b.right <= a.left + slack : d.x > 0.05 ? b.left >= a.right - slack : false;
+      const underneath = d.y > 0.05 && b.top >= a.bottom - slack;
       if ((sideBySide && onShadowSide) || (stacked && underneath) || (underneath && onShadowSide)) { above[i].push(j); below[j]++; }
     }
-    const along = rects.map((r) => (r.left + r.width / 2) * sx + (r.top + r.height / 2) * sy);
+    // Further along the way the shadows fall: along the sun, and away from the lamp where it is lit.
+    const along = centres.map((c) => (w <= 0 ? c.x * sx + c.y * sy
+      : (c.x * sx + c.y * sy) * (1 - w) + Math.hypot(c.x - this.light.x, c.y - this.light.y) * w));
     const done = new Array(n).fill(false);
     for (let level = 1; level <= n; level++) {
       // The lowest-ranked of those with nothing left that must go under them (any, should a cycle remain).
@@ -199,14 +215,19 @@ export class Lighting {
    * the further along the way the shadows fall a card sits, the higher it is stacked. Where cards sit on screen,
    * not their order in the page, which a saved order and the grid filling gaps can make differ. Redone when the
    * shadows turn by about 10° or the layout changes; scrolling moves every card alike, so it never changes. */
-  private order(sun: { x: number; y: number }) {
+  private order(sun: { x: number; y: number }, w = 0) {
     const sx = -sun.x, sy = -sun.y; // the way shadows fall
     const bearing = Math.round((Math.atan2(sy, sx) * 180) / Math.PI / 10);
-    if (bearing === this.stackedFor && !this.stackDirty) return;
+    // With the lamp lit the order follows the lamp, so it is redone as it moves, but only once it has moved far
+    // enough to put cards in another order (a cell about half a card wide), not on every frame it is written.
+    const key = w > 0.02
+      ? `l${bearing},${Math.round(w * 4)},${Math.round(this.light.x / 48)},${Math.round(this.light.y / 48)}`
+      : `s${bearing}`;
+    if (key === this.stackedFor && !this.stackDirty) return;
     // Not laid out yet (the card not on the page): leave it for a later frame.
     if (!this.host.isConnected) return;
     this.stackDirty = false;
-    this.stackedFor = bearing;
+    this.stackedFor = key;
     this.dirty = true; // measure everything afresh: positions cached before a scroll would not compare
     for (const p of this.stacked) p.style.removeProperty('z-index');
     this.stacked = [];
@@ -236,7 +257,7 @@ export class Lighting {
         else if (this.rect(e).width > 0) list.push(e);
       }
       if (list.length < 2) continue;
-      this.rankAlongShadows(list, sx, sy);
+      this.rankAlongShadows(list, sx, sy, w);
     }
   }
 
@@ -366,6 +387,9 @@ export class Lighting {
 
     // Lamp lit: each panel is lit from its own position, the lamp blended over the sun.
     const w = this.lamp;
+    // Each card's shadow now points away from the lamp rather than along the sun, so the cards are stacked for the
+    // lamp too: without this they keep the sun's order and a card's shadow falls on the neighbour beside it.
+    this.order(sun, w);
     for (const panel of this.panels) {
       if (!panel.isConnected) continue;
       const r = this.rect(panel);

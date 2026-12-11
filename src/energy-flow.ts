@@ -131,7 +131,7 @@ export class EnergyFlow {
     const names = rows.map(r => r[0]).join('\u0000');
     if (n.totals.dataset.rows !== names) { n.totals.dataset.rows = names; n.totals.replaceChildren(...rows.flatMap(([label]) => [el('dt', '', label), el('dd')])); }
     rows.forEach(([, value], i) => setText(n.totals.children[i * 2 + 1], value));
-    setText(n.note, entry.error ? `Couldn’t read the source totals: ${entry.error}` : entry.pending ? 'Reading energy sources…' : result && !result.aligned ? 'Waiting for matching source readings before calculating home consumption.' : result?.assumedSolarZero ? 'Solar before its first reading is treated as zero for this estimate.' : sources.devices.length ? 'Device readings are part of home consumption, not added to it.' : 'Self-sufficiency estimates the share supplied without direct grid import.');
+    setText(n.note, entry.error ? `Couldn’t read the source totals: ${entry.error}` : entry.pending ? 'Reading energy sources…' : result && !result.aligned ? 'Waiting for matching source readings before calculating home consumption.' : result?.assumedSolarZero ? 'Until solar sends its first reading, it counts as zero here.' : sources.devices.length ? 'Device readings are part of home consumption, not added to it.' : 'Self-sufficiency is the estimated share of your energy that didn\'t come from the grid.');
     n.retry.hidden = !entry.error;
   }
   private async fetch(sources: EnergySources, key: string, from: number, to: number, generation: number) {

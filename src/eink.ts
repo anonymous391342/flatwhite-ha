@@ -174,7 +174,7 @@ export class FlatwhiteEinkCard extends HTMLElement {
     (this.nodes.restart as HTMLButtonElement).type = 'button';
     this.nodes.restart.addEventListener('click', () => this.confirm('restart', () => void this.call('button', 'press', this.entityId('button', 'reboot'))));
     actions.append(this.nodes.clear, this.nodes.restart);
-    sheet.append(actions, el('p', 'sheet-note', 'Clearing the screen removes the photo on it now.'));
+    sheet.append(actions, el('p', 'sheet-note', 'Clearing the screen removes the photo it\'s showing.'));
     sheet.addEventListener('click', (event) => {
       const r = sheet.getBoundingClientRect();
       if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) sheet.close();
@@ -267,7 +267,7 @@ export class FlatwhiteEinkCard extends HTMLElement {
     const updatedText = updatedDate && !Number.isNaN(updatedDate.getTime()) ? `Updated ${ago(updatedDate)}` : '';
     const playlist = media?.attributes.media_playlist as string | undefined;
 
-    n.name.textContent = this.config.name || 'E-Ink canvas';
+    n.name.textContent = this.config.name || 'E-ink canvas';
     n.status.textContent = !live ? 'Home Assistant is disconnected'
       : !available ? 'Unavailable'
       : asleep ? 'Sleeping'

@@ -131,12 +131,13 @@ h1 { font-size: 40px; font-weight: 700; letter-spacing: -.035em; line-height: 1.
 .bento[data-ordered] { grid-auto-flow: dense; }
 .bento > .lights-section, .bento > .glances, .bento > .empty-room { grid-column: 1 / -1; }
 flatwhite-coffee-card, .media-card, flatwhite-humidifier-card, flatwhite-purifier-card, flatwhite-pet-card { min-height: 380px; }
-flatwhite-humidifier-card, flatwhite-purifier-card, flatwhite-fan-card { min-height: 420px; }
+flatwhite-humidifier-card, flatwhite-purifier-card, flatwhite-fan-card, flatwhite-room-lights-card { min-height: 420px; }
 /* Overview composition: weather wide beside the rooms; listening, coffee and TV; lights; dishwasher, car, vacuum. */
 .bento > flatwhite-weather-card { order: 1; grid-column: span 8; }
 .bento > .rooms-card { order: 2; }
 .bento > .media-card { order: 3; } .bento > flatwhite-coffee-card { order: 4; } .bento > flatwhite-tv-card { order: 6; }
 .bento > flatwhite-eink-card, .bento > flatwhite-humidifier-card, .bento > flatwhite-purifier-card, .bento > flatwhite-fan-card { order: 4; } /* same number as coffee: they follow it in code order */
+.bento > flatwhite-room-lights-card { order: 4; } /* the lights by room: right after the fans, in code order */
 /* Climate: after the humidifiers on the overview. */
 .bento > flatwhite-climate-card, .bento > flatwhite-climate-scale-card, .bento > flatwhite-climate-rings-card, .bento > flatwhite-climate-airing-card, .bento > flatwhite-climate-advisor-card, .bento > flatwhite-climate-night-card, .bento > flatwhite-climate-heat-card { order: 5; }
 .bento > .lights-section { order: 7; }
@@ -148,9 +149,10 @@ flatwhite-humidifier-card, flatwhite-purifier-card, flatwhite-fan-card { min-hei
  * two-by-two otherwise (dishwasher + car, vacuum + printer), so no card is ever left alone on a row. */
 .bento > flatwhite-printer-card { order: 10; }
 .bento > flatwhite-washer-card { order: 8; }
+.bento > flatwhite-appliance-card { order: 8; } /* the dishwasher and washer together */
 .bento > flatwhite-pet-card { order: 8; }
-.bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 6; }
-@container (min-width: 1360px) { .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 3; } }
+.bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-appliance-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 6; }
+@container (min-width: 1360px) { .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-appliance-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card) { grid-column: span 3; } }
 .bento.room-page > flatwhite-printer-card { grid-column: span 6; }
 /* Network: beside the lights on the overview, spanning from the Lights heading to the bottom of the tiles
  * (the tiles stretch to meet it); a full-width strip when the overview drops to two columns. */
@@ -424,7 +426,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 @container (max-width: 680px) {
   .bento.bento > *, .bento.room-page > * { grid-column: 1 / -1; }
   /* The four-appliance pairing rule above is more specific than `.bento.bento > *`; one column here too. */
-  .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card), .bento.room-page > flatwhite-printer-card { grid-column: 1 / -1; }
+  .bento:not(.room-page):has(> flatwhite-printer-card) > :is(flatwhite-dishwasher-card, flatwhite-washer-card, flatwhite-appliance-card, flatwhite-tesla-card, flatwhite-vacuum-card, flatwhite-printer-card), .bento.room-page > flatwhite-printer-card { grid-column: 1 / -1; }
   h1 { font-size: 30px; }
   .clock { display: none; }
   .page-header { flex-wrap: wrap; align-items: flex-start; }
@@ -480,7 +482,8 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 /* A scrolling row clips at its padding edge, shadows included: the padding is as deep as the capsule's drop shadow
  * (30px below, 16px to the sides), and the negative margins keep the capsules exactly where they were. */
 /* Room for the pills' glow: the scroller clips everything outside it, so it gets padding, and negative margins keep the layout where it was. */
-.activities { display: flex; gap: 10px; margin: -48px -14px -12px -44px; overflow-x: auto; padding: 44px 18px 48px 48px; scrollbar-width: none; }
+/* position: relative: a pill that goes is held in place over the bar while it fades out (home.ts renderActivities). */
+.activities { position: relative; display: flex; gap: 10px; margin: -48px -14px -12px -44px; overflow-x: auto; padding: 44px 18px 48px 48px; scrollbar-width: none; }
 .activities::-webkit-scrollbar { display: none; }
 .activity {
   position: relative; isolation: isolate; flex: none; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px;
@@ -511,7 +514,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .activity-control { -webkit-appearance: none; appearance: none; width: 42px; height: 42px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--well); color: var(--fg); box-shadow: inset 0 0 0 1px var(--rim-low); margin-right: 2px; }
 @media (hover: hover) { .activity-control:hover { background: var(--well-hover); } }
 .tone-amber { --tone: #ff9f0a; } .tone-blue { --tone: #0a84ff; } .tone-teal { --tone: #30b0c7; } .tone-green { --tone: #30d158; }
-.tone-purple { --tone: #8e44d4; } .tone-red { --tone: #ff453a; } .tone-indigo { --tone: #5e5ce6; } .tone-crema { --tone: #b9814a; } .tone-media { --tone: rgba(0, 0, 0, .3); }
+.tone-purple { --tone: #8e44d4; } .tone-red { --tone: #ff453a; } .tone-indigo { --tone: #5e5ce6; } .tone-crema { --tone: #7cc4ea; } .dark .tone-crema { --tone: #5aa9d6; } .tone-media { --tone: rgba(0, 0, 0, .3); }
 
 /* ---------- Rooms overview ---------- */
 .rooms-card { border-radius: 34px; padding: 22px 16px 14px 22px; display: flex; flex-direction: column; min-width: 0; }

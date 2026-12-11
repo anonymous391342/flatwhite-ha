@@ -291,7 +291,7 @@ export class FlatwhitePrinterCard extends HTMLElement {
     n.stage.hidden = !pic;
     setText(n.badge, useCamera ? 'Live' : pic && active ? 'Model' : '');
     n.badge.hidden = !n.badge.textContent;
-    n.stage.setAttribute('aria-label', useCamera ? 'Camera. Tap to show the model' : 'Model preview');
+    n.stage.setAttribute('aria-label', useCamera ? 'Camera view. Tap to show the model' : 'Model preview');
     (n.stage as HTMLButtonElement).disabled = !active;
 
     // Progress.
@@ -349,7 +349,7 @@ export class FlatwhitePrinterCard extends HTMLElement {
     const confirming = Date.now() - this.confirmStop < CONFIRM_MS;
     n.stop.parentElement!.hidden = !this.e('button', 'stop_printing') || !active;
     n.stop.classList.toggle('confirm', confirming);
-    setText(n.stop.parentElement!.querySelector('.action-label')!, confirming ? 'Tap again' : 'Stop');
+    setText(n.stop.parentElement!.querySelector('.action-label')!, confirming ? 'Tap again to confirm' : 'Stop');
     (n.stop as HTMLButtonElement).disabled = !live || this.busy;
   }
 }

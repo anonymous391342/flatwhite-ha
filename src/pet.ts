@@ -206,7 +206,7 @@ export class FlatwhitePetCard extends HTMLElement {
     // The room sensors report "Position unknown" as their state, so that counts as locating too.
     // While locating, the last known room stays on the chip, with the dots, rather than "Positioning".
     const locating = !room || room === 'unknown' || room === 'unavailable' || room === 'Position unknown';
-    if (locating) return { chip: this.lastRoomName ?? 'Positioning', where: 'locating' };
+    if (locating) return { chip: this.lastRoomName ?? 'Finding position', where: 'locating' };
     this.lastRoomName = room;
     return { chip: room, where: 'room' };
   }
@@ -252,7 +252,7 @@ export class FlatwhitePetCard extends HTMLElement {
     const text = !outside
       ? ''
       : this.inPowerSaving
-        ? 'Power Saving Zone'
+        ? 'Power saving zone'
         : this.lastReported
           ? `Last position · ${Date.now() - this.lastReported.getTime() < 60_000 ? 'Now' : `${clock(Date.now() - this.lastReported.getTime())} ago`}`
           : '';
@@ -460,7 +460,7 @@ export class FlatwhitePetCard extends HTMLElement {
     this.trackLine = trackLine;
     this.dotPath = dotPath;
     // Live tracking: turns the tracker's live tracking switch on or off. Blue while on.
-    const liveBtn = el('button', 'map-btn live-btn', 'Live Tracking');
+    const liveBtn = el('button', 'map-btn live-btn', 'Live tracking');
     liveBtn.type = 'button';
     liveBtn.prepend(icon('mdi:crosshairs-gps'));
     liveBtn.addEventListener('click', () => {

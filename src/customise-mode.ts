@@ -194,7 +194,7 @@ export function placementEdit(card: ApplianceKey, room: string, found: string): 
 const CARD_NAMES: Record<CardKey, string> = {
   weather: 'Weather', rooms: 'Rooms', media: 'Listening', coffee: 'Coffee', tv: 'TV', lights: 'Lights', climate: 'Climate', dishwasher: 'Dishwasher',
   tesla: 'Car', vacuum: 'Robot vacuum', printer: '3D printer', network: 'Network', energy: 'Energy', camera: 'Camera',
-  eink: 'E-ink canvas', humidifier: 'Humidifier', purifier: 'Air purifier', fans: 'Fans', washer: 'Washing machine', pets: 'Pets',
+  eink: 'E-ink canvas', humidifier: 'Humidifier', purifier: 'Air purifier', fans: 'Fans', room_lights: 'Lights by room', washer: 'Washing machine', pets: 'Pets',
 };
 
 /**
@@ -217,7 +217,9 @@ function editCards(main: HTMLElement, view: CustomiseView) {
   const hidden = new Set(view.overviewHidden);
   const reorder = (order: CardKey[], focus?: string) => view.edit([orderEdit('overviewOrder', overviewMoveOrder(view.overviewOrder, order), CARD_KEYS)], focus);
   const boxes = cards.map((card, index) => {
-    const key = shown[index], at = keys.indexOf(key), name = CARD_NAMES[key], isHidden = hidden.has(key);
+    // The Appliances card (dishwasher and washer together) is placed as the dishwasher; it is named, and hidden, as both.
+    const both = card.localName === 'flatwhite-appliance-card';
+    const key = shown[index], at = keys.indexOf(key), name = both ? 'Appliances' : CARD_NAMES[key], isHidden = hidden.has(key);
     const sel = `.card-edit[data-id="${key}"]`;
     const box = el('div', 'card-edit');
     box.dataset.id = key;
@@ -236,7 +238,7 @@ function editCards(main: HTMLElement, view: CustomiseView) {
       return b;
     };
     const eye = button(`${isHidden ? 'Show' : 'Hide'} ${name} on the overview`, isHidden ? 'mdi:eye-off-outline' : 'mdi:eye-outline',
-      () => view.edit([{ kind: 'hide', list: 'overview', id: key, hidden: !isHidden }], `${sel} .card-eye`), 'card-tool card-eye');
+      () => view.edit((both ? (['dishwasher', 'washer'] as CardKey[]) : [key]).map(id => ({ kind: 'hide' as const, list: 'overview' as const, id, hidden: !isHidden })), `${sel} .card-eye`), 'card-tool card-eye');
     const tools = el('div', 'card-tools');
     tools.dataset.noDrag = '';
     tools.append(move(at - 1, 'earlier', 'mdi:chevron-left'), move(at + 1, 'later', 'mdi:chevron-right'), eye);

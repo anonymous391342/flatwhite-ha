@@ -4,7 +4,7 @@ export const COLOURS = ["cream", "black", "white", "red", "blue", "satin", "grey
 export type MachineColour = typeof COLOURS[number];
 export const COLOUR_LABELS = {
   cream: "Cream", black: "Black", white: "White", red: "Red", blue: "Blue (2026)",
-  satin: "Satin metal (Micra)", grey: "Grey (Mini)", brushed: "Brushed stainless",
+  satin: "Satin metal", grey: "Grey", brushed: "Brushed stainless",
   stainless: "Stainless steel", "light-blue": "Light blue", yellow: "Yellow",
 } as const;
 export const MODEL_COLOURS = {

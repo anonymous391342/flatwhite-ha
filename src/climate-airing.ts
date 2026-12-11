@@ -121,7 +121,7 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
       if (!room.name) throw new Error('Every climate room needs a name.');
       if (!room.temperature && !room.humidity && !room.co2) throw new Error(`Give ${room.name} at least one sensor.`);
       for (const id of [room.temperature, room.humidity, room.co2]) {
-        if (id && !id.startsWith('sensor.')) throw new Error(`Climate sensors must be sensor.… (got ${id}).`);
+        if (id && !id.startsWith('sensor.')) throw new Error(`Climate sensors must be sensor entities (got ${id}).`);
       }
     }
     this.config = { ...config, rooms: config.rooms.map((r) => ({ ...r })) };

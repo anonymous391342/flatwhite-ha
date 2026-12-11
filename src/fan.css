@@ -105,3 +105,12 @@ footer { align-items: center; }
 :host(:hover) .fan-tabs .settings, :host(:focus-within) .fan-tabs .settings { width: 33px; margin-right: 0; opacity: 1; }
 @media (hover: none) { .fan-tabs .settings { width: 33px; margin-right: 0; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .fan-tabs .settings { transition: none; } }
+
+/* Phones: the room switch takes the top line on its own, full width (the rooms share it, power at the end), and the
+ * title sits below it, so a long title like this card's never fights the switch for room. Only with rooms on the switch:
+ * a room page's single device keeps the title and power side by side. */
+@media (max-width: 700px) {
+  header:has(.fan-tabs .tab) { flex-direction: column; align-items: stretch; gap: 12px; }
+  header:has(.fan-tabs .tab) .fan-tabs { order: -1; flex: none; width: 100%; }
+  .fan-tabs .tab { flex: 1 1 0; justify-content: center; }
+}

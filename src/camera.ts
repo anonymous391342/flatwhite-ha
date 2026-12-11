@@ -411,7 +411,7 @@ export class FlatwhiteCameraCard extends HTMLElement {
     n.privacy.classList.toggle('on', privacy);
     setText(n.privacy.querySelector('.privacy-label')!, privacy ? 'Private' : 'Privacy');
     n.privacy.setAttribute('aria-pressed', String(privacy));
-    n.privacy.setAttribute('aria-label', privacy ? 'Privacy mode is on. Turn it off' : 'Turn privacy mode on');
+    n.privacy.setAttribute('aria-label', privacy ? 'Privacy mode is on. Tap to turn it off' : 'Turn privacy mode on');
     // An offline camera can't change its privacy mode.
     (n.privacy as HTMLButtonElement).disabled = !connected(this.data) || !cam || cam.state === 'unavailable' || (!!this.busy && this.busy !== 'privacy');
 

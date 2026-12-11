@@ -19,6 +19,11 @@ export interface FanEntry {
   horizontal?: string;
   vertical?: string;
   timer?: string;
+  /**
+   * A timer helper an automation starts when it runs the fan for a set time, e.g. timer.living_room_air_circulator_off
+   * (the default: the fan's object id + _off). While it runs, the card and the overview count down to when it ends.
+   */
+  countdown?: string;
   /** Photo file name in the photos folder for this fan. */
   photo?: string;
 }
@@ -77,6 +82,26 @@ export function duration(minutes: number): string {
 
 export const fanEntry = (f: FanEntry | string): FanEntry => (typeof f === 'string' ? { fan: f } : f);
 
+/** Seconds per turn of a spinning fan glyph: about 2.4 s at the slowest speed, 0.5 s at the fastest. */
+export function turnSeconds(speed: number, speeds: number): number {
+  const s = Number.isFinite(speed) ? speed : Math.ceil(speeds / 2);
+  return Math.round((2.4 - (1.9 * (s - 1)) / Math.max(1, speeds - 1)) * 100) / 100;
+}
+
+/** The countdown timer for a fan: the entry's own, else timer.<fan object id>_off. */
+export const countdownId = (f: FanEntry) => f.countdown ?? `timer.${f.fan.replace(/^fan\./, '')}_off`;
+
+/**
+ * Whole minutes left on a running timer helper (rounded up, so the last minute reads 1 min), or undefined when it is
+ * not running. A timer reports when it ends in `finishes_at` while active.
+ */
+export function minutesLeft(timer: { state: string; attributes: Record<string, any> } | undefined, now = Date.now()): number | undefined {
+  if (timer?.state !== 'active') return undefined;
+  const end = Date.parse(String(timer.attributes.finishes_at ?? ''));
+  if (!Number.isFinite(end)) return undefined;
+  return Math.max(1, Math.ceil((end - now) / 60_000));
+}
+
 /** Everything the card shows about one fan. */
 interface Snapshot {
   online: boolean;
@@ -94,6 +119,8 @@ interface Snapshot {
   canVertical: boolean;
   timer: number;
   canTimer: boolean;
+  /** Minutes left on the automation's countdown timer (countdownId), when it runs. */
+  autoOff: number | undefined;
   lock: boolean;
   canLock: boolean;
 }
@@ -130,6 +157,8 @@ export class FlatwhiteFanCard extends HTMLElement {
   private sizeInput?: HTMLInputElement;
   private offsetInput?: HTMLInputElement;
   private lastSwitch = 0;
+  /** Refreshes the countdown while one runs. */
+  private tick?: ReturnType<typeof setInterval>;
 
   setConfig(config: FanCardConfig) {
     const fans = (config.fans || []).map(fanEntry);
@@ -152,6 +181,10 @@ export class FlatwhiteFanCard extends HTMLElement {
   connectedCallback() {
     this.ensureDOM();
     this.update();
+  }
+  disconnectedCallback() {
+    if (this.tick) clearInterval(this.tick);
+    this.tick = undefined;
   }
   getCardSize() {
     return 7;
@@ -233,6 +266,7 @@ export class FlatwhiteFanCard extends HTMLElement {
       canVertical: valid(v?.state),
       timer: num(timer?.state),
       canTimer: valid(timer?.state),
+      autoOff: minutesLeft(this.entity(countdownId(f))),
       lock: this.entity(ids.lock)?.state === 'on',
       canLock: valid(this.entity(ids.lock)?.state),
     };
@@ -362,7 +396,7 @@ export class FlatwhiteFanCard extends HTMLElement {
     };
     this.sizeInput = range('Image size', '50', '180', (v) => (this.preferences.size = v));
     this.offsetInput = range('Vertical position', '-100', '100', (v) => (this.preferences.offsetY = v));
-    sheet.append(el('p', 'sheet-note', 'Appearance saves on this browser.'));
+    sheet.append(el('p', 'sheet-note', 'Appearance is saved in this browser.'));
     sheet.addEventListener('click', (e) => {
       if (e.target !== sheet) return;
       const r = sheet.getBoundingClientRect();
@@ -442,7 +476,7 @@ export class FlatwhiteFanCard extends HTMLElement {
     this.nodes.photoFallback.classList.toggle('spinning', spinning);
     // Faster with each speed: about 2.4 s a turn at speed 1, 0.5 s at the top.
     const speed = Number.isFinite(s.speed) ? s.speed : Math.ceil(s.speeds / 2);
-    setStyleProp(this.nodes.photoFallback, '--turn', `${(2.4 - (1.9 * (speed - 1)) / Math.max(1, s.speeds - 1)).toFixed(2)}s`);
+    setStyleProp(this.nodes.photoFallback, '--turn', `${turnSeconds(speed, s.speeds)}s`);
 
     const mode = MODE_LABELS[s.mode] ?? (s.mode ? s.mode.replace(/^./, (c) => c.toUpperCase()) : '');
     const swing = s.horizontal && s.vertical ? 'swinging all round' : s.horizontal ? 'swinging side to side' : s.vertical ? 'tilting up and down' : '';
@@ -479,7 +513,15 @@ export class FlatwhiteFanCard extends HTMLElement {
     this.nodes.pips.classList.toggle('idle', !s.on);
     setAttr(this.nodes.pips, 'aria-label', lit ? `Speed ${lit} of ${s.speeds}` : 'Fan off');
 
-    setText(this.nodes.extras, s.on && s.timer > 0 ? `Turns off in ${duration(s.timer)}` : '');
+    // The automation's countdown first (it runs the fan for a set time), else the fan's own off timer.
+    setText(this.nodes.extras, !s.on ? '' : s.autoOff !== undefined ? `Turns off in ${duration(s.autoOff)}` : s.timer > 0 ? `Turns off in ${duration(s.timer)}` : '');
+    // A countdown has nothing in Home Assistant that changes each minute, so the card refreshes itself while one runs.
+    const counting = s.on && s.autoOff !== undefined;
+    if (counting && !this.tick) this.tick = setInterval(() => this.update(), 15_000);
+    if (!counting && this.tick) {
+      clearInterval(this.tick);
+      this.tick = undefined;
+    }
 
     // Only an offline fan disables the controls; a command on its way leaves the card as it is.
     const busy = !s.online;
@@ -589,7 +631,7 @@ export class FlatwhiteFanCard extends HTMLElement {
       await action();
     } catch {
       this.expected.delete(fan);
-      this.error = 'Could not update the fan. Try again.';
+      this.error = 'Couldn\'t update the fan. Try again.';
     } finally {
       this.update();
     }
