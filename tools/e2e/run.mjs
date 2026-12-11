@@ -122,7 +122,8 @@ async function functional(name, options) {
   const headings = await home.locator('.light-group h3').allTextContents();
   assert.deepEqual(headings, ['Living room', 'Kitchen', 'Garage']);
   assert.equal(await home.locator('.light-tile').count(), 8);
-  assert.equal(await home.locator('[data-entity="light.garden_floodlight_timed"]').count(), 0);
+  // The light tiles show only the dashboard's lights; the Lights by room card lists every light in Home Assistant on purpose.
+  assert.equal(await home.locator('.lights-section [data-entity="light.garden_floodlight_timed"]').count(), 0);
   assert.equal(await home.locator('.speaker[data-entity="media_player.garden_speaker"]').count(), 0);
 
   const tabs = fleet.getByRole('tab');
