@@ -1,0 +1,182 @@
+:host {
+  display: block;
+  height: 100%;
+  container-type: inline-size;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; cursor: pointer; -webkit-appearance: none; appearance: none; border: 0; background: none; padding: 0; text-align: left; }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+ha-icon { --mdc-icon-size: 18px; }
+[hidden] { display: none !important; }
+
+.maintenance { --sev: var(--muted); height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 22px; min-width: 0; }
+
+/* ---------- Header ---------- */
+header { display: flex; align-items: flex-start; gap: 14px; }
+.titles { flex: 1; min-width: 0; }
+h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
+.status { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); opacity: .5; }
+.maintenance[data-state="ok"] .dot { background: #30d158; opacity: 1; box-shadow: 0 0 0 3px rgba(48, 209, 88, .18); }
+.maintenance[data-state="soon"] .dot { background: #ff9f0a; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 159, 10, .2); }
+.maintenance[data-state="urgent"] .dot { background: #ff453a; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 69, 58, .2); }
+.maintenance[data-state="urgent"] .status { color: var(--fg); }
+/* Settings, top right as on the coffee card: shown on hover (always on touch screens). */
+.settings { flex: none; width: 36px; height: 36px; border-radius: 50%; margin: -2px -4px 0 0; opacity: 0; }
+:host(:hover) .settings, :host(:focus-within) .settings, .settings:focus-visible { opacity: 1; }
+@media (hover: none) { .settings { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) { .icon-button.settings { transition: opacity .3s ease, background-color .25s cubic-bezier(.2, .8, .2, 1), box-shadow .35s cubic-bezier(.2, .8, .2, 1); } }
+
+/* ---------- Sections ---------- */
+.columns { display: grid; gap: 14px 20px; align-content: start; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+/* As many columns as are switched on, side by side once there is room for them (about 280px each). */
+@container (min-width: 600px) { .maintenance[data-size="2"] .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 600px) and (max-width: 879px) { .maintenance[data-size="3"] .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } .maintenance[data-size="3"] .fine { grid-column: 1 / -1; } .maintenance[data-size="3"] .fine .items { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 880px) { .maintenance[data-size="3"] .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Coming up stacked under Needs attention: one column with All good beside both (two columns), or simply below in one. */
+.maintenance[data-stacked] .columns > .soon { margin-top: 4px; }
+@container (min-width: 600px) {
+  .maintenance[data-stacked][data-size="2"] .columns { grid-template-rows: auto 1fr; }
+  .maintenance[data-stacked][data-size="2"] .columns > .urgent { grid-column: 1; grid-row: 1; }
+  .maintenance[data-stacked][data-size="2"] .columns > .soon { grid-column: 1; grid-row: 2; align-self: start; }
+  .maintenance[data-stacked][data-size="2"] .columns > .fine { grid-column: 2; grid-row: 1 / span 2; }
+}
+.section-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 650; margin: 0 2px 6px; }
+.count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim-low); color: var(--muted); }
+.urgent .count { background: rgba(255, 69, 58, .16); color: #d70015; box-shadow: none; }
+.soon .count { background: rgba(255, 159, 10, .18); color: #b25000; box-shadow: none; }
+.fine .count { background: rgba(48, 209, 88, .16); color: #1f7a3d; box-shadow: none; }
+.dark .fine .count { color: #7fd39a; }
+.count:empty { display: none; }
+.dark .urgent .count { color: #ff9f97; }
+.dark .soon .count { color: #ffc56b; }
+
+.items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+/* A row: glass on glass. The icon carries the severity colour; the meter shows how much is left. */
+.item { --sev: var(--muted); --sev-bg: var(--well); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; min-width: 0; border-radius: 18px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low); }
+.item.urgent { --sev: #ff453a; --sev-bg: rgba(255, 69, 58, .14); }
+.item.soon { --sev: #ff9f0a; --sev-bg: rgba(255, 159, 10, .16); }
+.light .item.urgent { --sev-ink: #d70015; }
+.light .item.soon { --sev-ink: #b25000; }
+.dark .item.urgent { --sev-ink: #ff8a80; }
+.dark .item.soon { --sev-ink: #ffc56b; }
+@media (hover: hover) { .item:has(.item-main:hover) { background: var(--well-hover); } }
+
+.item-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border-radius: 14px; }
+.item-icon { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--sev-bg); color: var(--sev-ink, var(--sev)); }
+.item-text { flex: 1; min-width: 0; display: grid; }
+.item-title { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-sub { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The ticking percentage: its own box so it can fade on its own, a space's width from the words before it. */
+.sub-num { position: relative; display: inline-block; margin-left: .3em; font-variant-numeric: tabular-nums; }
+.sub-num .ghost { position: absolute; left: 0; top: 0; white-space: nowrap; }
+.sub-num:empty { display: none; }
+
+.meter { flex: none; display: flex; align-items: center; gap: 8px; }
+.bar { display: block; position: relative; width: 56px; height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .06); }
+.fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--sev); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+.item:not(.urgent):not(.soon) .fill { background: var(--fg); opacity: .55; }
+.fill.progress { background: var(--focus); }
+
+.value { min-width: 34px; text-align: right; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.item.urgent .value { color: var(--sev-ink); }
+
+/* The action asks once more before it runs: armed, it turns into the warm "Confirm" capsule. */
+.action { flex: none; font-size: 12px; font-weight: 650; padding: 7px 12px; border-radius: 999px; white-space: nowrap; background: var(--raised); color: var(--fg); box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low), 0 4px 12px -6px var(--drop); }
+/* Hover lightens the capsule; an armed one keeps its amber and dark text (a hover colour over it made "Confirm" unreadable). */
+@media (hover: hover) {
+  .action:hover:not(:disabled):not(.armed) { background: var(--glass-strong); }
+  .action.armed:hover:not(:disabled) { background: var(--active); color: var(--active-fg); filter: brightness(1.06) saturate(1.1); }
+}
+.action.armed { background: var(--active); color: var(--active-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 6px 18px -8px var(--glow); }
+.action:disabled { opacity: .55; cursor: default; }
+.action { position: relative; overflow: hidden; }
+.action-label { display: inline-block; }
+.action.waiting:disabled { opacity: .8; }
+.meter { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .action { transition: background-color .25s cubic-bezier(.2, .8, .2, 1), color .25s, box-shadow .35s cubic-bezier(.2, .8, .2, 1), transform .2s; }
+  .action:active:not(:disabled) { transform: scale(.96); }
+}
+
+/* ---------- Quiet rows and Show more ---------- */
+.item.quiet { padding: 6px 12px 6px 6px; gap: 10px; color: var(--muted); background: transparent; box-shadow: inset 0 0 0 1px var(--rim-low); }
+.item.quiet .item-icon { width: 34px; height: 34px; background: var(--well); color: var(--muted); }
+.item.quiet .item-title { font-weight: 600; font-size: 13px; }
+.urgent .item.quiet .item-icon, .soon .item.quiet .item-icon { color: #1f9d48; background: rgba(48, 209, 88, .12); }
+.dark .urgent .item.quiet .item-icon, .dark .soon .item.quiet .item-icon { color: #7fd39a; }
+.fine .item:not(.quiet):not(.more) .item-icon { background: rgba(48, 209, 88, .12); color: #1f9d48; }
+.dark .fine .item:not(.quiet):not(.more) .item-icon { color: #7fd39a; }
+.fine .item .fill { background: var(--fg); opacity: .5; }
+.fine .item .fill[style*="background"] { opacity: .9; }
+.item.more { background: transparent; box-shadow: inset 0 0 0 1px var(--rim-low); }
+.item.more .item-icon { background: var(--well); color: var(--fg); }
+.item.more .item-title { font-size: 13px; color: var(--muted); }
+@media (hover: hover) { .item.more:has(.item-main:hover) { background: var(--well); } .item.more:has(.item-main:hover) .item-title { color: var(--fg); } }
+
+/* ---------- Footer ---------- */
+.footer { margin-top: auto; display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.footer-icon { display: grid; place-items: center; line-height: 0; }
+.footer-icon ha-icon { --mdc-icon-size: 15px; }
+@media (hover: hover) { .footer:hover { color: var(--fg); } }
+
+/* ---------- Settings sheet: frosted glass over a blurred page ---------- */
+.sheet {
+  color: var(--fg); border: 0; padding: 22px; width: min(380px, calc(100vw - 32px)); border-radius: 28px;
+  background: var(--glass-strong); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-soft), 0 24px 70px -20px var(--drop);
+}
+.sheet::backdrop { background: rgba(16, 24, 39, .32); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.sheet-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.sheet-header h3 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
+.sheet-header .icon-button { width: 34px; height: 34px; border-radius: 50%; }
+.sheet-rows { display: grid; gap: 6px; }
+.sheet-row { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 18px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim-low); cursor: pointer; }
+.sheet-row.fixed { cursor: default; opacity: .75; }
+/* The stacking switch belongs to Coming up: indented under it, and faded while Coming up has its own column. */
+.sheet-row.sub { margin-left: 18px; }
+.sheet-row.disabled { cursor: default; opacity: .5; }
+.toggle:disabled { cursor: default; }
+.sheet-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.sheet-title { font-size: 14px; font-weight: 650; }
+.sheet-sub { font-size: 12px; font-weight: 500; color: var(--muted); }
+.sheet-note { margin: 14px 2px 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.toggle { flex: none; width: 44px; height: 26px; border-radius: 999px; padding: 3px; background: var(--track); }
+.toggle .knob { display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.toggle.on { background: #30d158; }
+.toggle.on .knob { transform: translateX(18px); }
+@media (prefers-reduced-motion: no-preference) { .toggle { transition: background-color .25s ease; } .toggle .knob { transition: transform .25s cubic-bezier(.2, .8, .2, 1); } }
+
+@container (max-width: 380px) { .bar { width: 40px; } }
+
+/* ---------- Motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Levels glide to their new value; colours follow a change of severity. */
+  .fill { transition: width .7s cubic-bezier(.2, .8, .2, 1), background-color .4s ease, opacity .4s ease; }
+  .item { transition: background-color .35s ease, box-shadow .35s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }
+  .item-icon { transition: background-color .4s ease, color .4s ease; }
+  .dot { transition: background-color .4s ease, box-shadow .4s ease; }
+  .count { transition: background-color .4s ease, color .4s ease; }
+  /* Pressing a row sinks it a little. */
+  .item:has(> .item-main:active) { transform: scale(.985); }
+  .item-icon.flipped ha-icon { transform: rotate(180deg); }
+  .item-icon ha-icon { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+
+  /* An install in progress: a light sweeps along the bar. */
+  .fill.progress { background: var(--focus); overflow: hidden; }
+  .fill.progress::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .65), transparent); transform: translateX(-100%); animation: sweep 1.4s ease-in-out infinite; }
+
+  /* Armed: the capsule breathes, and a thin line under the word runs out with the 4 s it stays armed. */
+  .action.armed { animation: breathe 1.6s ease-in-out infinite; }
+  .action.armed::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; border-radius: 2px; background: currentColor; opacity: .45; transform-origin: left; animation: drain 4s linear forwards; }
+
+  /* Starting…: a soft light passes over the button until the install shows up. */
+  .action.waiting::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 20%, var(--rim-soft) 50%, transparent 80%); transform: translateX(-100%); animation: sweep 1.6s ease-in-out infinite; }
+}
+@keyframes sweep { to { transform: translateX(100%); } }
+@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes breathe { 50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 8px 24px -6px var(--glow); } }
+@media (prefers-reduced-motion: reduce) { .fill.progress { background: var(--focus); } }

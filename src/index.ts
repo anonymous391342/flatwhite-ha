@@ -24,6 +24,7 @@ import {FlatwhiteClimateNightCard} from './climate-night';
 import {FlatwhiteClimateHeatCard} from './climate-heat';
 import {FlatwhiteCameraCard} from './camera';
 import {FlatwhitePetCard} from './pet';
+import {FlatwhiteMaintenanceCard} from './maintenance';
 if(!customElements.get('flatwhite-coffee-card'))customElements.define('flatwhite-coffee-card',FlatwhiteCoffeeCard);
 // The home card creates the Tesla card with `new`, so the element must be defined before any home card builds.
 if(!customElements.get('flatwhite-tesla-card'))customElements.define('flatwhite-tesla-card',FlatwhiteTeslaCard);
@@ -57,6 +58,8 @@ if(!customElements.get('flatwhite-climate-airing-card'))customElements.define('f
 if(!customElements.get('flatwhite-climate-advisor-card'))customElements.define('flatwhite-climate-advisor-card',FlatwhiteClimateAdvisorCard);
 if(!customElements.get('flatwhite-climate-night-card'))customElements.define('flatwhite-climate-night-card',FlatwhiteClimateNightCard);
 if(!customElements.get('flatwhite-climate-heat-card'))customElements.define('flatwhite-climate-heat-card',FlatwhiteClimateHeatCard);
+// Only inside the home card (`maintenance:`), created with `new`; so it is defined but not offered in the card picker.
+if(!customElements.get('flatwhite-maintenance-card'))customElements.define('flatwhite-maintenance-card',FlatwhiteMaintenanceCard);
 if(!customElements.get('flatwhite-home-card'))customElements.define('flatwhite-home-card',FlatwhiteHomeCard);
 const registry=(window as any).customCards||((window as any).customCards=[]);
 if(!registry.some((c:any)=>c.type==='flatwhite-coffee-card'))registry.push({type:'flatwhite-coffee-card',name:'La Marzocco',description:'Linea Micra, Mini and Mini R in their real finishes, with machine controls.',preview:true});

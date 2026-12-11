@@ -143,6 +143,16 @@ flatwhite-humidifier-card, flatwhite-purifier-card, flatwhite-fan-card, flatwhit
 .bento > .lights-section { order: 7; }
 .bento > flatwhite-dishwasher-card { order: 8; } .bento > flatwhite-tesla-card { order: 9; } .bento > flatwhite-vacuum-card { order: 10; }
 .bento > flatwhite-camera-card { order: 11; grid-column: 1 / -1; }
+/* Maintenance: before the camera and electricity (same order, appended before them). Its width follows the columns
+ * switched on in its settings (data-size on the element): one column a regular card, two a wide one, three a full-width strip. */
+.bento > flatwhite-maintenance-card { order: 11; grid-column: 1 / -1; }
+.bento > flatwhite-maintenance-card[data-size="1"] { grid-column: span 4; }
+.bento > flatwhite-maintenance-card[data-size="2"] { grid-column: span 8; }
+@container (max-width: 1060px) {
+  .bento > flatwhite-maintenance-card[data-size="1"] { grid-column: span 6; }
+  .bento > flatwhite-maintenance-card[data-size="2"] { grid-column: 1 / -1; }
+}
+@container (max-width: 680px) { .bento > flatwhite-maintenance-card[data-size] { grid-column: 1 / -1; } }
 .bento > flatwhite-energy-card { order: 11; grid-column: 1 / -1; }
 .bento > .glances { order: 12; }
 /* The printer is a fourth appliance. With four, the appliance row is four across on a wide screen and
