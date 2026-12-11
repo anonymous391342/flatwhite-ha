@@ -53,11 +53,14 @@ const LIGHT_ICONS = /^mdi:(lightbulb|lamp|ceiling-light|floor-lamp|desk-lamp|wal
  * settings (a fan's display light, a vacuum's camera light).
  */
 export function allLights(hass: Hass | undefined, known: RoomLight[], hidden: Set<string>): RoomLight[] {
-  const out = known.filter((l) => !hidden.has(l.entity));
+  const reg = hass?.entities || {};
+  const devices = hass?.devices || {};
+  // A dashboard light given no room goes where Home Assistant has it, as the others do (else in Other): a light
+  // without one had no room id, which broke the room names.
+  const areaOf = (id: string) => reg[id]?.area_id || devices[reg[id]?.device_id]?.area_id || OTHER_ROOM;
+  const out = known.filter((l) => !hidden.has(l.entity)).map((l) => (l.room ? l : { ...l, room: areaOf(l.entity) }));
   if (!hass) return out;
   const seen = new Set(known.map((l) => l.entity));
-  const reg = hass.entities || {};
-  const devices = hass.devices || {};
   // How many switches each device has.
   const switches = new Map<string, number>();
   for (const [id, r] of Object.entries<any>(reg)) if (id.startsWith('switch.') && r?.device_id) switches.set(r.device_id, (switches.get(r.device_id) ?? 0) + 1);
@@ -73,7 +76,7 @@ export function allLights(hass: Hass | undefined, known: RoomLight[], hidden: Se
       const says = LIGHT_WORDS.test(String(a.friendly_name ?? '')) || LIGHT_WORDS.test(id.slice(7)) || LIGHT_ICONS.test(icon ?? '');
       if (!says || (r?.device_id && (switches.get(r.device_id) ?? 0) > 1)) continue;
     }
-    out.push({ entity: id, room: r?.area_id || devices[r?.device_id]?.area_id || OTHER_ROOM, icon: icon || (light ? undefined : 'mdi:lightbulb-outline') });
+    out.push({ entity: id, room: areaOf(id), icon: icon || (light ? undefined : 'mdi:lightbulb-outline') });
   }
   return out;
 }
