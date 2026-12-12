@@ -35,7 +35,9 @@ const TILE = 256;
 const PHOTO_ZOOM_MIN = 100;
 const PHOTO_ZOOM_MAX = 250;
 /** How long a new location reading must hold before the location chip shows it. */
-const CHIP_HOLD_MS = 120000;
+const CHIP_HOLD_MS = 0;
+/** How long the room must stay unknown before the dots show. A short dropout of one sensor keeps the last room without dots. */
+const DOTS_DELAY_MS = 10000;
 /** Zoom for a photo that has not been framed yet: 20 % in, so the slider is not empty. */
 const PHOTO_ZOOM_DEFAULT = 120;
 
@@ -143,6 +145,8 @@ export class FlatwhitePetCard extends HTMLElement {
   /** The chip's latest raw reading, the reading it is showing, and when the raw reading last changed. */
   /** The last room the sensors settled on, kept on the chip while they are locating. */
   private lastRoomName?: string;
+  /** True from Outside until a terrace or room reading locks in: the locating chip reads "Nearby" meanwhile. */
+  private nearby = false;
   private chipRaw?: { chip?: string; where: string };
   private chipShown?: { chip?: string; where: string };
   private chipKey = '';
@@ -203,12 +207,13 @@ export class FlatwhitePetCard extends HTMLElement {
     const onTerrace = !!this.config.terrace && h.states[this.config.terrace]?.state === 'on';
     const isAway = !!this.config.away && h.states[this.config.away]?.state === 'on';
     const room = this.config.area ? h.states[this.config.area]?.state : undefined;
-    if (onTerrace) return { chip: 'Terrace', where: 'terrace' };
-    if (isAway) return { chip: 'Outside', where: 'away' };
+    if (onTerrace) { this.nearby = false; return { chip: 'Terrace', where: 'terrace' }; }
+    if (isAway) { this.nearby = true; return { chip: 'Outside', where: 'away' }; }
     // The room sensors report "Position unknown" as their state, so that counts as locating too.
-    // While locating, the last known room stays on the chip, with the dots, rather than "Positioning".
+    // While locating, the last known room stays on the chip, with the dots, rather than "Finding position".
     const locating = !room || room === 'unknown' || room === 'unavailable' || room === 'Position unknown';
-    if (locating) return { chip: this.lastRoomName ?? 'Finding position', where: 'locating' };
+    if (locating) return { chip: this.nearby ? 'Nearby' : (this.lastRoomName ?? 'Finding position'), where: 'locating' };
+    this.nearby = false;
     this.lastRoomName = room;
     return { chip: room, where: 'room' };
   }
@@ -232,10 +237,11 @@ export class FlatwhitePetCard extends HTMLElement {
     if (!this.chipShown || (key !== shownKey && now - this.chipSince >= hold)) this.chipShown = raw;
     const shown = this.chipShown;
     const finalKey = `${shown.where}|${shown.chip ?? ''}`;
+    // The dots show only once the room has been unknown for DOTS_DELAY_MS. Checked every tick, so they appear on time.
+    this.nodes.chipDots.hidden = !(shown.where === 'locating' && now - this.chipSince >= DOTS_DELAY_MS);
     if (finalKey === this.chipRenderedKey) return;
     this.chipRenderedKey = finalKey;
     setText(this.nodes.chipText, shown.chip ?? '');
-    this.nodes.chipDots.hidden = shown.where !== 'locating';
     this.nodes.chip.hidden = !shown.chip;
     this.nodes.chip.dataset.where = shown.where;
     this.updateTitle();

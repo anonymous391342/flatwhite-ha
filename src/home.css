@@ -1,6 +1,4 @@
-/* The browser's own scroll anchoring is off for the dashboard; ScrollAnchor (scroll-anchor.ts) does it instead.
-   Safari anchors on a line of text, and when a card swaps that text for the same text it shifts the page. */
-:host { overflow-anchor: none; display: block; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+:host { display: block; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -590,7 +588,7 @@ main > :has(+ .dock) { margin-bottom: 30px; }
 .album { flex-basis: 112px; height: 112px; border-radius: 24px; }
 .transport { margin: 0 0 18px; }
 /* The live strip fades out at the edge instead of chopping a capsule in half. */
-.activities { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); padding-right: 56px; }
+.activities { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 56px), transparent); padding-right: 56px; }
 .room-count { font-size: 12px; }
 
 /* Door sensor on a light tile (e.g. a wardrobe whose light follows its door). */
