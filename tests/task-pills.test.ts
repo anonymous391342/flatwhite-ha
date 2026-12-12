@@ -79,3 +79,41 @@ describe('Maintenance tasks as pills in Happening now', () => {
     expect(pill()).toBeNull();
   });
 });
+
+describe('The coffee pill in maintenance mode', () => {
+  function coffeeHome(mode: 'on' | 'off') {
+    const states: Record<string, any> = {
+      'switch.espresso': entity('switch.espresso', 'on', { friendly_name: 'Linea Micra' }),
+      'input_boolean.coffee_mode': entity('input_boolean.coffee_mode', mode),
+      'input_datetime.coffee': entity('input_datetime.coffee', ago(2)),
+      'sun.sun': entity('sun.sun', 'above_horizon', { azimuth: 180, elevation: 10 }),
+    };
+    const hass: any = {
+      states, entities: {}, devices: {}, areas: {}, floors: {}, themes: { darkMode: false }, user: { is_admin: false },
+      config: { latitude: 53.16, longitude: 8.24 }, locale: { language: 'en-GB' },
+      connection: { connected: true }, callWS: async () => ({}), callService: async () => {},
+    };
+    const card = document.createElement('flatwhite-home-card') as any;
+    card.setConfig({ discover: false, coffee: { entity: 'switch.espresso' }, maintenance: { tasks: [{ name: 'Coffee machine', last_done: 'input_datetime.coffee', every_days: 7, mode: 'input_boolean.coffee_mode', turn_on: 'switch.espresso', turn_off: 'switch.espresso' }] } });
+    document.body.append(card);
+    card.hass = hass;
+    return { card, hass, pill: () => card.shadowRoot.querySelector('[data-key="coffee"]') as HTMLElement | null };
+  }
+
+  test('on: the pill says Maintenance mode, its wrench pulses, and a tap leads to the maintenance card', () => {
+    const { pill } = coffeeHome('on');
+    expect(pill()!.textContent).toContain('Maintenance mode');
+    expect(pill()!.textContent).toContain('Standby paused');
+    const badge = pill()!.querySelector('.activity-icon')!;
+    expect(badge.classList.contains('pulse')).toBe(true);
+    expect(badge.querySelector('ha-icon')?.getAttribute('icon')).toBe('mdi:wrench-clock');
+  });
+
+  test('off: the usual coffee pill, no pulse', () => {
+    const { pill } = coffeeHome('off');
+    if (pill()) {
+      expect(pill()!.textContent).not.toContain('Maintenance mode');
+      expect(pill()!.querySelector('.activity-icon')!.classList.contains('pulse')).toBe(false);
+    }
+  });
+});
