@@ -159,10 +159,10 @@ describe('tasks in order of due date, and a paused countdown', () => {
   });
 
   test('paused: the days left stand still from the day the pause began, under Keep in mind', () => {
-    // Cleaned 10 days ago, due every 7 days; put away 4 days ago, when 3 days were left.
+    // Cleaned 8 days ago, due every 7 days (so due yesterday); put away 4 days ago, when 3 days were left.
     const { card, row } = mount(
       [{ name: 'Clean humidifiers', last_done: 'input_datetime.cleaned', every_days: 7, paused: 'binary_sensor.stored', paused_since: 'input_datetime.stored_since', paused_label: 'Stored dry' }],
-      { 'input_datetime.cleaned': day(-10), 'binary_sensor.stored': 'on', 'input_datetime.stored_since': day(-4) },
+      { 'input_datetime.cleaned': day(-8), 'binary_sensor.stored': 'on', 'input_datetime.stored_since': day(-4) },
     );
     const li = row('input_datetime.cleaned');
     expect(li.closest('.group')?.className).toContain('mind');
