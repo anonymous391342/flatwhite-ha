@@ -1,8 +1,9 @@
 /**
- * Scroll anchoring for browsers that don't do it themselves (Safari and the iOS/macOS Home Assistant
- * apps). Chrome and Firefox keep what you are looking at still when something above it changes height;
- * WebKit doesn't, so a card further up that grows a moment after loading (a picture, a chart, a
- * forecast) pushed everything down and the page seemed to scroll up on its own.
+ * Scroll anchoring that only answers to real size changes. The home card turns the browser's own anchoring off
+ * (`overflow-anchor: none`) and uses this instead: Safari anchors on a line of text, and when a card replaced
+ * that text with the same text on an update, Safari moved the page by a line (about 33 px) with nothing having
+ * changed size. Browsers without anchoring at all (older WebKit) get it too: a card further up that grows a
+ * moment after loading no longer pushes what you are looking at down.
  *
  * The anchor is the card at the top of the screen (the topmost one still visible). When any watched
  * element changes size, the anchor's distance from the top of the screen is measured again and the

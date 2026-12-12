@@ -1,4 +1,6 @@
-:host { display: block; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+/* The browser's own scroll anchoring is off for the dashboard; ScrollAnchor (scroll-anchor.ts) does it instead.
+   Safari anchors on a line of text, and when a card swaps that text for the same text it shifts the page. */
+:host { overflow-anchor: none; display: block; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
