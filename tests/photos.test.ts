@@ -1,14 +1,17 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { bindFirstPhoto } from '../src/photos';
 
-// No browser here: a stand-in Image that "finds" every photo, so the async lookups settle quietly.
-(globalThis as any).Image ??= class { onload?: () => void; onerror?: () => void; naturalWidth = 4; naturalHeight = 3; set src(_: string) { setTimeout(() => this.onload?.()); } };
-const { bindFirstPhoto } = await import('../src/photos');
+// A stand-in Image that "finds" every photo at once, swapped in only for this file (other files run Happy DOM).
+const RealImage = (globalThis as any).Image;
+beforeAll(() => { (globalThis as any).Image = class { onload?: () => void; onerror?: () => void; naturalWidth = 4; naturalHeight = 3; set src(_: string) { setTimeout(() => this.onload?.()); } }; });
+afterAll(() => { (globalThis as any).Image = RealImage; });
 
 const fakeImg = () => {
   const attrs = new Map<string, string>();
   return {
     dataset: {} as Record<string, string>, hidden: false,
-    style: { removeProperty() {}, setProperty() {} },
+    style: { removeProperty() {}, setProperty() {}, aspectRatio: '' },
+    addEventListener() {}, removeEventListener() {},
     removeAttribute: (n: string) => attrs.delete(n), getAttribute: (n: string) => attrs.get(n) ?? null,
     set src(v: string) { attrs.set('src', v); }, get src() { return attrs.get('src') ?? ''; },
   } as unknown as HTMLImageElement;
@@ -28,11 +31,12 @@ describe('bindFirstPhoto', () => {
     expect(img.dataset.photo).toBe('/local/a.webp');
   });
 
-  test('a different list starts over', () => {
+  test('a different list starts over', async () => {
     const img = fakeImg();
     bindFirstPhoto(img, ['/local/a.webp']);
     img.hidden = false;
     bindFirstPhoto(img, ['/local/c.webp']);
     expect(img.hidden).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
   });
 });
