@@ -135,6 +135,8 @@ export class FlatwhitePetCard extends HTMLElement {
   /** Whether the tracker was at home at the last update, to notice the change into home. */
   /** Framing the photo: drag to move it, the zoom slider sizes it. */
   private framing = false;
+  /** The pending frame that measures the zoom slider's height. */
+  private sliderFrame = 0;
   /** 0 = crop closed, 1 = open. The slider and tiles follow this value, animated by the script. */
   private openAmount = 0;
   private openFrame?: number;
@@ -705,7 +707,14 @@ export class FlatwhitePetCard extends HTMLElement {
     n.frameToggle.setAttribute('aria-label', this.framing ? 'Done framing' : 'Frame photo');
     n.frameToggle.title = this.framing ? 'Done framing' : 'Frame photo';
     // The slider's height, so the tiles can slide down by exactly that much (see .metrics in pet.css).
-    n.card.style.setProperty('--slider-h', `${n.framing.offsetHeight}px`);
+    // Measured just before the next frame, once every card has updated: read here, in the middle of the home card's
+    // update, it forced a layout while other cards were half done and the page briefly shorter, and at the bottom of
+    // the page Safari moved the page up by that much.
+    if (!this.sliderFrame) this.sliderFrame = requestAnimationFrame(() => {
+      this.sliderFrame = 0;
+      const h = `${n.framing.offsetHeight}px`;
+      if (n.card.style.getPropertyValue('--slider-h') !== h) n.card.style.setProperty('--slider-h', h);
+    });
     this.applyFrame();
     // The icon fades to its new glyph when the view changes, not on every update.
     const nextIcon = this.showMap ? 'mdi:image-outline' : 'mdi:map-marker-outline';
