@@ -115,6 +115,15 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .action { position: relative; overflow: hidden; }
 .action-label { display: inline-block; }
 .action.waiting:disabled { opacity: .8; }
+/* With a mouse the buttons wait until the row is hovered (or focused, or armed/busy), then fade and rise in.
+   Touch screens have no hover, so there they stay visible. */
+@media (hover: hover) {
+  .item .action { opacity: 0; transform: translateY(4px) scale(.96); pointer-events: none; transition: opacity .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1), background-color .25s, color .25s, box-shadow .35s; }
+  .item .action:disabled { opacity: 0; }
+  .item:hover .action, .item:focus-within .action, .item .action.armed, .item .action.waiting { opacity: 1; transform: none; pointer-events: auto; }
+  .item:hover .action:disabled { opacity: .55; }
+  .item .action.waiting:disabled { opacity: .8; }
+}
 .meter { overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .action { transition: background-color .25s cubic-bezier(.2, .8, .2, 1), color .25s, box-shadow .35s cubic-bezier(.2, .8, .2, 1), transform .2s; }
