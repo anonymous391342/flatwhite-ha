@@ -79,6 +79,16 @@ export interface MaintenanceTask {
   /** Also a pill in Happening now from the day it is due until it is done (the Done button moves it on). */
   pill?: boolean;
   /**
+   * An entity that is on while the task's countdown is paused (e.g. binary_sensor.humidifiers_stored, on while the
+   * humidifiers are dried and put away). Paused, the days left stay as they were when the pause began, read from
+   * `paused_since`; an automation moves `last_done` on by the paused time when the pause ends.
+   */
+  paused?: string;
+  /** When the pause began (an input_datetime). Without it the countdown pauses from today. */
+  paused_since?: string;
+  /** Why it is paused, in the row. Default "Paused". */
+  paused_label?: string;
+  /**
    * A switch (input_boolean) for a mode the task is done in, e.g. the coffee machine's maintenance mode that keeps it
    * from going to standby. A button turns it on; while it is on the row stays under Needs attention with its buttons
    * showing, and Done turns it off again.
@@ -112,6 +122,8 @@ interface Call { domain: string; service: string; entity: string }
 interface Action { label: string; domain: string; service: string; entity: string; /** Made when it runs (Done's time is the moment of the tap). */ data?: () => Record<string, unknown>; /** Run after it, in order (Done also ends a mode and switches a machine off). */ also?: Call[]; /** Sent before it, without waiting for an answer (the mode button switches the machine on first, the slow part). */ first?: Call[]; }
 interface Item {
   id: string;
+  /** A task's days until due (negative: overdue), so the most due comes first. */
+  due?: number;
   kind: Kind;
   severity: Severity;
   title: string;
@@ -529,7 +541,12 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       const e = this.s(t.last_done);
       if (!e || !t.name) continue;
       const every = t.every_days ?? 7;
-      const due = taskDue(e.state, every);
+      // Paused: the countdown stands where it was when the pause began (or at the day it was done, if done since).
+      const pausing = !!t.paused && this.s(t.paused)?.state === 'on';
+      const pausedAt = pausing ? taskDue(this.s(t.paused_since ?? '')?.state ?? '', 0)?.due : undefined;
+      const doneAt = taskDue(e.state, 0)?.due;
+      const ref = pausing ? new Date(Math.max(pausedAt?.getTime() ?? Date.now(), doneAt?.getTime() ?? 0)) : undefined;
+      const due = taskDue(e.state, every, ref);
       // Done records the day, ends the task's mode and switches off what it names (the coffee machine after its maintenance).
       const also: Call[] = [
         ...(t.mode ? [{ domain: 'input_boolean', service: 'turn_off', entity: t.mode }] : []),
@@ -553,8 +570,8 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       // A seasonal task is a must only in season; out of it, once due, it waits under Keep in mind.
       const inSeason = !t.season || this.s(t.season)?.state !== 'off';
       const due_: Severity = d <= 0 ? (inSeason ? 'urgent' : 'mind') : d <= (t.soon_days ?? 1) && inSeason ? 'soon' : 'ok';
-      // In maintenance mode it stays under Needs attention until Done.
-      const severity: Severity = moding ? 'urgent' : due_;
+      // In maintenance mode it stays under Needs attention until Done; paused, it waits under Keep in mind.
+      const severity: Severity = moding ? 'urgent' : pausing ? 'mind' : due_;
       const locale = this.data?.locale?.language || undefined;
       const weekday = due.due.toLocaleDateString(locale, { weekday: 'long' });
       let detail = d < -1 ? `${-d} days overdue` : d === -1 ? 'Overdue since yesterday' : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : d < 7 ? `Due ${weekday}` : d === 7 ? `Due next ${weekday}` : `Due in ${d} days`;
@@ -574,6 +591,9 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       if (moding) {
         detail = [modeLine, detail].join(' · ');
         icon_ = 'mdi:wrench-clock';
+      } else if (pausing) {
+        // The days it had left when the pause began, counting again once it ends.
+        detail = `${t.paused_label ?? 'Paused'} · ${d > 0 ? `${d} ${d === 1 ? 'day' : 'days'} left once used again` : 'due once used again'}`;
       } else if (severity === 'mind') {
         const raining = !!t.rain && this.s(t.rain)?.state === 'on';
         detail = [detail, raining ? 'Rain coming' : (t.off_season ?? 'Out of season')].filter(Boolean).join(' · ');
@@ -584,7 +604,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         device: t.device ?? `Every ${every === 7 ? 'week' : every === 1 ? 'day' : `${every} days`}`, detail,
         // How much of the interval is left, as a bar: full the day it was done, empty the day it is due.
         // Once due the bar is gone: the line says it, and the words get the room.
-        level: d > 0 ? Math.min(100, (d / every) * 100) : undefined, valueText: `${d} d`,
+        level: d > 0 ? Math.min(100, (d / every) * 100) : undefined, valueText: `${d} d`, due: d,
         // Done is always there (once a task's mode is on): done early, the next one is counted from that day too.
         action: finish, extra: modeButton, active: moding,
       });
@@ -615,7 +635,9 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
 
     // Your own tasks first in each column (they are what you set up to see), then the rest by how little is left.
     const mine = (i: Item) => (i.kind === 'task' ? 0 : 1);
-    return out.sort((a, b) => RANK[a.severity] - RANK[b.severity] || mine(a) - mine(b) || (a.level ?? -1) - (b.level ?? -1) || a.title.localeCompare(b.title));
+    // Within a column: your own tasks first, the most due of them first; then the rest by how full they are.
+    const byDue = (a: Item, b: Item) => (a.due ?? Infinity) - (b.due ?? Infinity);
+    return out.sort((a, b) => RANK[a.severity] - RANK[b.severity] || mine(a) - mine(b) || byDue(a, b) || (a.level ?? -1) - (b.level ?? -1) || a.title.localeCompare(b.title));
   }
 
   /** Actions ask once more before they run: the first tap arms the button ("Confirm"), the second within 4 s runs it. */

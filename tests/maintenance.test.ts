@@ -119,3 +119,74 @@ describe('a task with a mode (the coffee machine\'s maintenance mode)', () => {
     card.remove();
   });
 });
+
+describe('tasks in order of due date, and a paused countdown', () => {
+  const day = (offset: number) => {
+    const d = new Date(); d.setDate(d.getDate() + offset);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 09:00:00`;
+  };
+  const e = (entity_id: string, state: string) => ({ entity_id, state, attributes: {} });
+  const mount = (tasks: Record<string, unknown>[], states: Record<string, string>) => {
+    if (!customElements.get('flatwhite-maintenance-card')) customElements.define('flatwhite-maintenance-card', FlatwhiteMaintenanceCard);
+    const card = document.createElement('flatwhite-maintenance-card') as any;
+    card.setConfig({ tasks });
+    document.body.append(card);
+    card.hass = { states: Object.fromEntries(Object.entries(states).map(([id, s]) => [id, e(id, s)])), entities: {}, devices: {}, areas: {}, callService: async () => {} };
+    const titles = (section: string) => [...card.shadowRoot.querySelectorAll(`.group.${section} .item`)].map((li: any) => li.querySelector('.item-title')?.textContent);
+    const row = (id: string) => card.shadowRoot.querySelector(`[data-id="${id}"]`) as HTMLElement;
+    return { card, titles, row };
+  };
+
+  test('the most overdue task comes first, whatever the order in the config', () => {
+    const { card, titles } = mount([
+      { name: 'Toothbrush', last_done: 'input_datetime.a', every_days: 7 },
+      { name: 'Waterbed', last_done: 'input_datetime.b', every_days: 7 },
+      { name: 'Descale', last_done: 'input_datetime.c', every_days: 7 },
+    ], { 'input_datetime.a': day(-8), 'input_datetime.b': day(-20), 'input_datetime.c': day(-10) });
+    // 1, 13 and 3 days overdue.
+    expect(titles('urgent')).toEqual(['Waterbed', 'Descale', 'Toothbrush']);
+    card.remove();
+  });
+
+  test('coming up: the one due soonest first', () => {
+    const { card, titles } = mount([
+      { name: 'Later', last_done: 'input_datetime.a', every_days: 30, soon_days: 30 },
+      { name: 'Sooner', last_done: 'input_datetime.b', every_days: 30, soon_days: 30 },
+    ], { 'input_datetime.a': day(-5), 'input_datetime.b': day(-20) });
+    expect(titles('soon')).toEqual(['Sooner', 'Later']);
+    card.remove();
+  });
+
+  test('paused: the days left stand still from the day the pause began, under Keep in mind', () => {
+    // Cleaned 10 days ago, due every 7 days; put away 4 days ago, when 3 days were left.
+    const { card, row } = mount(
+      [{ name: 'Clean humidifiers', last_done: 'input_datetime.cleaned', every_days: 7, paused: 'binary_sensor.stored', paused_since: 'input_datetime.stored_since', paused_label: 'Stored dry' }],
+      { 'input_datetime.cleaned': day(-10), 'binary_sensor.stored': 'on', 'input_datetime.stored_since': day(-4) },
+    );
+    const li = row('input_datetime.cleaned');
+    expect(li.closest('.group')?.className).toContain('mind');
+    expect(li.querySelector('.item-sub')?.textContent).toContain('Stored dry · 3 days left once used again');
+    card.remove();
+  });
+
+  test('paused, but cleaned while stored: the full interval waits for the next use', () => {
+    const { card, row } = mount(
+      [{ name: 'Clean humidifiers', last_done: 'input_datetime.cleaned', every_days: 7, paused: 'binary_sensor.stored', paused_since: 'input_datetime.stored_since' }],
+      { 'input_datetime.cleaned': day(-1), 'binary_sensor.stored': 'on', 'input_datetime.stored_since': day(-4) },
+    );
+    expect(row('input_datetime.cleaned').querySelector('.item-sub')?.textContent).toContain('Paused · 7 days left once used again');
+    card.remove();
+  });
+
+  test('not paused (in use): counts down as usual', () => {
+    const { card, row } = mount(
+      [{ name: 'Clean humidifiers', last_done: 'input_datetime.cleaned', every_days: 7, paused: 'binary_sensor.stored', paused_since: 'input_datetime.stored_since' }],
+      { 'input_datetime.cleaned': day(-10), 'binary_sensor.stored': 'off', 'input_datetime.stored_since': day(-4) },
+    );
+    const li = row('input_datetime.cleaned');
+    expect(li.closest('.group')?.className).toContain('urgent');
+    expect(li.querySelector('.item-sub')?.textContent).toContain('3 days overdue');
+    card.remove();
+  });
+});
