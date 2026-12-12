@@ -66,6 +66,12 @@ export interface MaintenanceTask {
   season?: string;
   /** Under Keep in mind, why it can wait. Default "Out of season". */
   off_season?: string;
+  /** Icon while it waits under Keep in mind (e.g. a frost icon for "too cold"). Default: the task's icon. */
+  off_icon?: string;
+  /** Entity that is on while rain is coming or falling (e.g. binary_sensor.rain_soon); it waits then too. */
+  rain?: string;
+  /** Icon while the rain entity is on. Default "mdi:weather-rainy". */
+  rain_icon?: string;
   /** How long each part of it lasts, when they differ (e.g. { Ticks: 21, Fleas: 30 }): the row says which ran out. */
   lasts?: Record<string, number>;
   /** The button's word. Default "Done". */
@@ -528,9 +534,15 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         detail = d > 0 ? `Protected until ${date(due.due)}` : [ran, holds].filter(Boolean).join(' · ');
         detail = detail.charAt(0).toUpperCase() + detail.slice(1);
       }
-      if (severity === 'mind') detail = [detail, t.off_season ?? 'Out of season'].filter(Boolean).join(' · ');
+      // Waiting: say why and show it. Rain beats cold, since it is the one that changes by the hour.
+      let icon_ = t.icon ?? 'mdi:calendar-check-outline';
+      if (severity === 'mind') {
+        const raining = !!t.rain && this.s(t.rain)?.state === 'on';
+        detail = [detail, raining ? 'Rain coming' : (t.off_season ?? 'Out of season')].filter(Boolean).join(' · ');
+        icon_ = raining ? (t.rain_icon ?? 'mdi:weather-rainy') : (t.off_icon ?? icon_);
+      }
       out.push({
-        id: t.last_done, kind: 'task', severity, icon: t.icon ?? 'mdi:calendar-check-outline', title: t.name,
+        id: t.last_done, kind: 'task', severity, icon: icon_, title: t.name,
         device: t.device ?? `Every ${every === 7 ? 'week' : every === 1 ? 'day' : `${every} days`}`, detail,
         // How much of the interval is left, as a bar: full the day it was done, empty the day it is due.
         // Once due the bar is gone: the line says it, and the words get the room.
