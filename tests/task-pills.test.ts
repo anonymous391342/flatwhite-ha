@@ -73,8 +73,8 @@ describe('Maintenance tasks as pills in Happening now', () => {
   test('done: the pill goes once the date moves on', () => {
     const { card, hass, pill } = home(10);
     expect(pill()).not.toBeNull();
-    hass.states = { ...hass.states, 'input_datetime.toothbrush': entity('input_datetime.toothbrush', ago(0)) };
-    card.hass = { ...hass };
+    // As Home Assistant sends it: a new hass with a new states object (the card skips an update that looks unchanged).
+    card.hass = { ...hass, states: { ...hass.states, 'input_datetime.toothbrush': entity('input_datetime.toothbrush', ago(0)) } };
     // A leaving pill fades out first; it no longer carries its key.
     expect(pill()).toBeNull();
   });
