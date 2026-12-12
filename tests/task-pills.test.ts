@@ -83,10 +83,10 @@ describe('Maintenance tasks as pills in Happening now', () => {
 });
 
 describe('The coffee pill in maintenance mode', () => {
-  function coffeeHome(mode: 'on' | 'off') {
+  function coffeeHome(mode: 'on' | 'off', machine: 'on' | 'off' = 'on') {
     const states: Record<string, any> = {
-      'switch.espresso': entity('switch.espresso', 'on', { friendly_name: 'Linea Micra' }),
-      'input_boolean.coffee_mode': entity('input_boolean.coffee_mode', mode),
+      'switch.espresso': entity('switch.espresso', machine, { friendly_name: 'Linea Micra' }),
+      'input_boolean.coffee_mode': { ...entity('input_boolean.coffee_mode', mode), last_changed: new Date().toISOString() },
       'input_datetime.coffee': entity('input_datetime.coffee', ago(2)),
       'sun.sun': entity('sun.sun', 'above_horizon', { azimuth: 180, elevation: 10 }),
     };
@@ -105,10 +105,16 @@ describe('The coffee pill in maintenance mode', () => {
   test('on: the pill says Maintenance mode, its wrench pulses, and a tap leads to the maintenance card', () => {
     const { pill } = coffeeHome('on');
     expect(pill()!.textContent).toContain('Maintenance mode');
-    expect(pill()!.textContent).toContain('Standby paused');
+    // Just switched on: the coffee pill's own words for it.
+    expect(pill()!.textContent).toContain('Starting up');
     const badge = pill()!.querySelector('.activity-icon')!;
     expect(badge.classList.contains('pulse')).toBe(true);
     expect(badge.querySelector('ha-icon')?.getAttribute('icon')).toBe('mdi:wrench-clock');
+  });
+
+  test('on, the machine not on yet right after the tap: says it is being switched on', () => {
+    const { pill } = coffeeHome('on', 'off');
+    expect(pill()!.textContent).toContain('Switching the machine on');
   });
 
   test('off: the usual coffee pill, no pulse', () => {

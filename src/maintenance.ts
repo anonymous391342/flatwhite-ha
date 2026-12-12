@@ -109,7 +109,7 @@ export function taskDue(lastDone: string | undefined, everyDays: number, now = n
 type Severity = 'urgent' | 'soon' | 'mind' | 'ok';
 type Kind = 'part' | 'battery' | 'problem' | 'update' | 'clean' | 'tank' | 'task';
 interface Call { domain: string; service: string; entity: string }
-interface Action { label: string; domain: string; service: string; entity: string; /** Made when it runs (Done's time is the moment of the tap). */ data?: () => Record<string, unknown>; /** Run after it, in order (Done also ends a mode and switches a machine off). */ also?: Call[]; }
+interface Action { label: string; domain: string; service: string; entity: string; /** Made when it runs (Done's time is the moment of the tap). */ data?: () => Record<string, unknown>; /** Run after it, in order (Done also ends a mode and switches a machine off). */ also?: Call[]; /** Sent before it, without waiting for an answer (the mode button switches the machine on first, the slow part). */ first?: Call[]; }
 interface Item {
   id: string;
   kind: Kind;
@@ -540,7 +540,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       const modeLabel = t.mode_label ?? 'Maintenance mode';
       const moding = !!t.mode && this.s(t.mode)?.state === 'on';
       const modeButton: Action | undefined = t.mode && this.s(t.mode) && !moding
-        ? { label: modeLabel, domain: 'input_boolean', service: 'turn_on', entity: t.mode, also: t.turn_on ? [{ domain: 'homeassistant', service: 'turn_on', entity: t.turn_on }] : [] }
+        ? { label: modeLabel, domain: 'input_boolean', service: 'turn_on', entity: t.mode, first: t.turn_on ? [{ domain: 'homeassistant', service: 'turn_on', entity: t.turn_on }] : [] }
         : undefined;
       const modeLine = `${modeLabel} on`;
       // A task done in a mode can only be finished in it: Done shows once the mode is on, the mode button before that.
@@ -658,7 +658,9 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     this.busy.add(`${item.id}|extra`);
     this.update();
     try {
-      await this.data.callService(a.domain, a.service, { entity_id: a.entity });
+      // The machine first: its switch goes out at once, the mode right behind it, both answered together.
+      const first = (a.first ?? []).map((c) => this.data!.callService(c.domain, c.service, { entity_id: c.entity }));
+      await Promise.all([...first, this.data.callService(a.domain, a.service, { entity_id: a.entity })]);
       for (const c of a.also ?? []) await this.data.callService(c.domain, c.service, { entity_id: c.entity });
     }
     catch (err) { this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message: `${item.title}: ${(err as Error)?.message ?? 'could not run'}` }, bubbles: true, composed: true })); }
@@ -889,7 +891,8 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       const busy = this.busy.has(`${item.id}|extra`);
       if (r.extra.disabled !== busy) r.extra.disabled = busy;
       setAttr(r.extra, 'aria-label', `${item.extra.label}: ${item.title}`);
-      this.swap(r.extraLabel, item.extra.label, r.extra);
+      // While it is being sent, say so: switching a machine on through its cloud can take a few seconds.
+      this.swap(r.extraLabel, busy ? 'Starting…' : item.extra.label, r.extra);
     }
     this.reveal(r.extra, !!item.extra);
   }

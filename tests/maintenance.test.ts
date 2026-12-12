@@ -96,7 +96,8 @@ describe('a task with a mode (the coffee machine\'s maintenance mode)', () => {
     expect(shown()).toEqual(['Maintenance mode']);
     row.querySelector<HTMLButtonElement>('.action.extra')!.click();
     await new Promise(r => setTimeout(r, 0));
-    expect(calls).toEqual([['input_boolean', 'turn_on', { entity_id: 'input_boolean.coffee_mode' }], ['homeassistant', 'turn_on', { entity_id: 'switch.coffee' }]]);
+    // The machine first (the slow one), then the mode.
+    expect(calls).toEqual([['homeassistant', 'turn_on', { entity_id: 'switch.coffee' }], ['input_boolean', 'turn_on', { entity_id: 'input_boolean.coffee_mode' }]]);
     card.remove();
   });
 
