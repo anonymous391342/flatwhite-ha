@@ -82,19 +82,27 @@ export function allLights(hass: Hass | undefined, known: RoomLight[], hidden: Se
 }
 
 /**
- * The Home Assistant label that keeps a light off: automations turn lights on through `script.lights_on_unless_kept_off`,
- * which skips every light carrying it. Turning a light off on the card adds it, turning it on from the card removes it,
- * and the lock on an off light's row toggles it.
+ * The Home Assistant labels that hold a light against the automations. `keep_off` (set when a light is turned off on the card)
+ * stops `script.lights_on_unless_kept_off` from turning it on. `keep_on` (set when it is turned on on the card) stops
+ * `script.lights_off_faded` from turning it off. Turning a light on or off on the card swaps the hold to match, and the
+ * lock on a row, or the Unlock button, lets a hold go.
  */
 export const KEEP_OFF_LABEL = 'keep_off';
+export const KEEP_ON_LABEL = 'keep_on';
 /** How long a lock change shows before Home Assistant's registry has confirmed it. */
 const KEEP_OFF_EXPECT_MS = 8000;
+/** One fade of a held lock's colour, in ms; must match the animation length in room-lights.css (2.4s). */
+const HELD_PULSE_MS = 2400;
 
 /** What the Dim and Bright chips set, in percent. */
 export const DIM_PCT = 30;
 export const BRIGHT_PCT = 100;
 /** How long a tap's result shows before Home Assistant has confirmed it. */
 const EXPECT_MS = 4000;
+/** Lights switched on from the card fade in over this many seconds, like the automations' lights (lights_on_unless_kept_off). */
+const RAMP_SECONDS = 2;
+/** Lights that switch on at once, never fade: the Dyson does its own fade, and the humidifiers' backlights would get a series of commands. */
+const INSTANT_LIGHTS = new Set(['light.living_room_lamp', 'light.kitchen_sink', 'light.bedroom_humidifier_display_backlight', 'light.living_room_humidifier_display_backlight']);
 const PREFS_KEY = 'flatwhite-room-lights';
 
 const valid = (s?: string) => !!s && s !== 'unknown' && s !== 'unavailable';
@@ -156,8 +164,8 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
   private expected = new Map<string, { on: boolean; pct?: number; until: number }>();
   private expiry?: ReturnType<typeof setTimeout>;
   private dimmers = new Map<string, (v: number, final?: boolean) => void>();
-  /** Lock changes sent to Home Assistant and not yet seen in its registry. */
-  private keepOffWish = new Map<string, { on: boolean; until: number }>();
+  /** Hold changes sent to Home Assistant and not yet seen in its registry (`hold` undefined lets the light go). */
+  private holdWish = new Map<string, { hold?: 'on' | 'off'; until: number }>();
   private error = '';
 
   setConfig(config: RoomLightsConfig) {
@@ -239,13 +247,15 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     return { ...real, on: wish.on, pct: wish.pct ?? real.pct };
   }
 
-  /** Whether the light carries the Keep off label (or the card has just asked for it), so automations leave it off. */
-  private keptOff(id: string): boolean {
-    const real = !!this.data?.entities?.[id]?.labels?.includes?.(KEEP_OFF_LABEL);
-    const wish = this.keepOffWish.get(id);
+  /** The hold on a light, as its labels say it or as the card has just asked (until Home Assistant agrees): 'on' or 'off', else undefined. */
+  private holdOf(id: string): 'on' | 'off' | undefined {
+    const labels: unknown = this.data?.entities?.[id]?.labels;
+    const list = Array.isArray(labels) ? labels : [];
+    const real = list.includes(KEEP_ON_LABEL) ? 'on' : list.includes(KEEP_OFF_LABEL) ? 'off' : undefined;
+    const wish = this.holdWish.get(id);
     if (!wish) return real;
-    if (real === wish.on || Date.now() > wish.until) { this.keepOffWish.delete(id); return real; }
-    return wish.on;
+    if (real === wish.hold || Date.now() > wish.until) { this.holdWish.delete(id); return real; }
+    return wish.hold;
   }
 
   /** Only a light in the entity registry can carry a label, and only an admin can change one. */
@@ -254,25 +264,40 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
   }
 
   /**
-   * Adds (`on`) or removes the Keep off label on these lights, leaving their other labels alone. Lights already that way,
-   * or that can't carry a label, are skipped. A failure only matters when locking, so only that is reported.
+   * Holds these lights 'on' or 'off' against the automations, or lets them go (undefined). Only the two hold labels change;
+   * the others stay. Lights already that way, or that can't carry a label, are skipped. A failure is reported when holding.
    */
-  private async setKeptOff(ids: string[], on: boolean) {
-    const todo = ids.filter((id) => this.canKeepOff(id) && this.keptOff(id) !== on);
+  private async setHold(ids: string[], hold: 'on' | 'off' | undefined) {
+    const todo = ids.filter((id) => this.canKeepOff(id) && this.holdOf(id) !== hold);
     if (!todo.length) return;
-    for (const id of todo) this.keepOffWish.set(id, { on, until: Date.now() + KEEP_OFF_EXPECT_MS });
+    for (const id of todo) this.holdWish.set(id, { hold, until: Date.now() + KEEP_OFF_EXPECT_MS });
     this.update();
     const results = await Promise.allSettled(todo.map(async (id) => {
-      // The full entry, so the labels written back are exactly the ones it has plus or minus Keep off.
+      // The full entry, so the labels written back are exactly the ones it has, with the two hold labels swapped.
       const entry = await this.data!.callWS!({ type: 'config/entity_registry/get', entity_id: id });
       const labels: string[] = Array.isArray(entry?.labels) ? entry.labels : [];
-      const next = on ? [...new Set([...labels, KEEP_OFF_LABEL])] : labels.filter((l) => l !== KEEP_OFF_LABEL);
+      const kept = labels.filter((l) => l !== KEEP_OFF_LABEL && l !== KEEP_ON_LABEL);
+      const next = hold === 'on' ? [...kept, KEEP_ON_LABEL] : hold === 'off' ? [...kept, KEEP_OFF_LABEL] : kept;
       await this.data!.callWS!({ type: 'config/entity_registry/update', entity_id: id, labels: next });
     }));
     const failed = todo.filter((_, i) => results[i].status === 'rejected');
-    for (const id of failed) this.keepOffWish.delete(id);
-    if (failed.length && on) this.error = failed.length === 1 ? 'Turned off, but automations may still turn it on. Try the lock again.' : 'Turned off, but automations may still turn some on. Try the locks again.';
+    for (const id of failed) this.holdWish.delete(id);
+    if (failed.length && hold) this.error = failed.length === 1 ? 'Held, but automations may still change it. Try again.' : 'Held, but automations may still change some. Try again.';
     this.update();
+  }
+
+  /** The lock on a row: holds the light where it is (on or off), or lets go of the hold it has. */
+  private lockToggle(l: RoomLight) {
+    const hold = this.holdOf(l.entity);
+    const s = this.snapshot(l);
+    void this.setHold([l.entity], hold ? undefined : s.on ? 'on' : 'off');
+  }
+
+  /** Lets go of every hold on the lights in the room shown, so the automations run them again. */
+  private unlockRoom() {
+    const room = this.current;
+    if (!room) return;
+    void this.setHold(room.lights.map((l) => l.entity), undefined);
   }
 
   private name(l: RoomLight, room: LightGroup) {
@@ -322,7 +347,9 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     const chips = el('div', 'chips');
     this.nodes.dim = this.chip('mdi:brightness-4', 'Dim', () => void this.preset(DIM_PCT));
     this.nodes.bright = this.chip('mdi:brightness-7', 'Bright', () => void this.preset(BRIGHT_PCT));
-    chips.append(this.nodes.dim, this.nodes.bright);
+    this.nodes.unlock = this.chip('mdi:lock-open-variant-outline', 'Unlock', () => this.unlockRoom());
+    this.nodes.unlock.title = 'Let the automations control every light in this room again';
+    chips.append(this.nodes.dim, this.nodes.bright, this.nodes.unlock);
     this.nodes.home = el('span', 'home-count');
     footer.append(chips, this.nodes.home);
 
@@ -362,7 +389,7 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
       return { out, value };
     };
     // On an off light: whether automations may turn it on. Tapping it toggles the Keep off label.
-    const lock = button(`Keep ${name} off`, 'mdi:lock-open-variant-outline', () => void this.setKeptOff([l.entity], !this.keptOff(l.entity)), 'lock');
+    const lock = button(`Hold ${name}`, 'mdi:lock-open-variant-outline', () => this.lockToggle(l), 'lock');
     const row: Row = { entity: l.entity, element, bulb, track: el('div'), value: [], held: false, lock };
     if (s.dimmable) {
       const track = el('div', 'track');
@@ -464,11 +491,11 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     const levels = on.map((x) => (x.s.dimmable && Number.isFinite(x.s.pct) ? x.s.pct : 100));
     const average = levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : 0;
     const total = states.length;
-    const kept = states.filter((x) => !x.s.on && x.s.online && this.keptOff(x.l.entity)).length;
+    const held = states.filter((x) => x.s.online && this.holdOf(x.l.entity)).length;
     setText(this.nodes.status, !room ? 'No lights' : !online ? 'Unavailable' : !on.length ? 'All off' : on.length === total ? (total === 1 ? 'On' : 'All on') : `${on.length} of ${total} on`);
     setText(
       this.nodes.detail,
-      !room ? '' : !online ? 'Check the Home Assistant connection' : on.length ? `${average}% brightness · ${on.map((x) => this.name(x.l, room)).slice(0, 2).join(', ')}${on.length > 2 ? ` +${on.length - 2}` : ''}` : `${total} ${total === 1 ? 'light' : 'lights'} in ${room.name}${kept ? ` · ${kept} kept off` : ''}`,
+      !room ? '' : !online ? 'Check the Home Assistant connection' : on.length ? `${average}% brightness · ${on.map((x) => this.name(x.l, room)).slice(0, 2).join(', ')}${on.length > 2 ? ` +${on.length - 2}` : ''}` : `${total} ${total === 1 ? 'light' : 'lights'} in ${room.name}${held ? ` · ${held} held` : ''}`,
     );
 
     const power = this.nodes.power as HTMLButtonElement;
@@ -512,14 +539,19 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
       }
       if (!s.online) for (const v of row.value) setText(v, 'Unavailable');
 
-      // The lock shows on off lights only: an on light has nothing to keep off.
-      const lockable = s.online && !s.on && this.canKeepOff(l.entity);
-      const rowKept = lockable && this.keptOff(l.entity);
+      // The lock shows on every light the card can hold: it keeps the light on or off against the automations.
+      const lockable = s.online && this.canKeepOff(l.entity);
+      const hold = this.holdOf(l.entity);
+      const rowKept = lockable && !!hold;
       row.lock.hidden = !lockable;
       row.element.classList.toggle('lockable', lockable);
       row.element.classList.toggle('kept', rowKept);
+      // A held lock starts its fade on the shared clock, the moment it becomes held. Changing the delay of a running fade
+      // would shift it, so it is set only then (and cleared when the hold goes).
+      if (rowKept && !row.lock.classList.contains('kept')) row.lock.style.animationDelay = `-${Date.now() % HELD_PULSE_MS}ms`;
+      else if (!rowKept) row.lock.style.animationDelay = '';
       row.lock.classList.toggle('kept', rowKept);
-      const lockLabel = rowKept ? `${name} is kept off, so automations won't turn it on. Tap to allow them again.` : `Keep ${name} off so automations can't turn it on`;
+      const lockLabel = rowKept ? `${name} is held ${hold}, so automations can't change it. Tap to let them again.` : `Hold ${name} ${s.on ? 'on' : 'off'} against the automations`;
       setAttr(row.lock, 'aria-label', lockLabel);
       setAttr(row.lock, 'title', lockLabel);
       setAttr(row.lock, 'aria-pressed', String(rowKept));
@@ -534,6 +566,9 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     }
     setAttr(this.nodes.dim, 'title', `Dim ${on.length ? 'the lights that are on' : 'every light'} in ${room?.name ?? 'this room'} to ${DIM_PCT}%`);
     setAttr(this.nodes.bright, 'title', `Set ${on.length ? 'the lights that are on' : 'every light'} in ${room?.name ?? 'this room'} to full brightness`);
+
+    // Unlock only shows when some light in the room is held.
+    this.nodes.unlock.hidden = !room?.lights.some((l) => this.holdOf(l.entity));
 
     // Across every room, so the rest of the home shows without switching.
     const all = this.groups.flatMap((g) => g.lights);
@@ -553,12 +588,23 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
   }
 
   /** Calls `service` on these entities, a call per domain (lights and switches). On failure the card goes back to what HA reports. */
-  private async call(ids: string[], service: 'turn_on' | 'turn_off', data: Record<string, unknown> = {}) {
+  private async call(ids: string[], service: 'turn_on' | 'turn_off', data: Record<string, unknown> = {}, ramp = false) {
     if (!ids.length || !connected(this.data)) return;
     const byDomain = new Map<string, string[]>();
     for (const id of ids) byDomain.set(id.split('.')[0], [...(byDomain.get(id.split('.')[0]) ?? []), id]);
+    const calls: Promise<unknown>[] = [];
+    for (const [domain, list] of byDomain) {
+      const send = (targets: string[], extra: Record<string, unknown>) => {
+        if (targets.length) calls.push(this.data!.callService(domain, service, { entity_id: targets.length === 1 ? targets[0] : targets, ...extra }));
+      };
+      if (domain !== 'light') { send(list, {}); continue; }
+      // Only a light switched on or off from a tap fades; a drag on the capsule (Dim) stays instant, or it would lag behind the finger.
+      if (!ramp) { send(list, data); continue; }
+      send(list.filter((id) => INSTANT_LIGHTS.has(id)), data);
+      send(list.filter((id) => !INSTANT_LIGHTS.has(id)), { transition: RAMP_SECONDS, ...data });
+    }
     try {
-      await Promise.all([...byDomain].map(([domain, list]) => this.data!.callService(domain, service, { entity_id: list.length === 1 ? list[0] : list, ...(domain === 'light' ? data : {}) })));
+      await Promise.all(calls);
     } catch {
       for (const id of ids) this.expected.delete(id);
       this.error = ids.length === 1 ? 'That light didn\'t respond. Try again.' : 'Some lights didn\'t respond. Try again.';
@@ -578,9 +624,9 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     if (!s.online) return;
     this.intend([id], !s.on);
     this.update();
-    // Off from the card keeps it off from automations; on from the card lets them again.
-    void this.setKeptOff([id], s.on);
-    await this.call([id], s.on ? 'turn_off' : 'turn_on');
+    // A tap holds the light in the state it now has, so the automations can't undo it.
+    void this.setHold([id], s.on ? 'off' : 'on');
+    await this.call([id], s.on ? 'turn_off' : 'turn_on', {}, true);
   }
 
   /** Brightness from the capsule: follows the drag (throttled), and 0 when let go turns the light off. */
@@ -589,13 +635,13 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     if (final && pct <= 0) {
       this.intend([id], false);
       this.update();
-      void this.setKeptOff([id], true);
-      void this.call([id], 'turn_off');
+      void this.setHold([id], 'off');
+      void this.call([id], 'turn_off', {}, true);
       return;
     }
     if (pct <= 0) return;
     this.intend([id], true, pct);
-    void this.setKeptOff([id], false);
+    void this.setHold([id], 'on');
     let d = this.dimmers.get(id);
     if (!d) {
       d = throttle((v) => void this.call([id], 'turn_on', { brightness_pct: v }));
@@ -614,9 +660,9 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     const ids = states.filter((x) => x.s.on === anyOn).map((x) => x.l.entity);
     this.intend(ids, !anyOn);
     this.update();
-    // The room off keeps every light in it off from automations, the ones that were already off too.
-    void this.setKeptOff(anyOn ? states.map((x) => x.l.entity) : ids, anyOn);
-    await this.call(ids, anyOn ? 'turn_off' : 'turn_on');
+    // Off holds every light in the room off; on holds the lights it turned on.
+    void this.setHold(anyOn ? states.map((x) => x.l.entity) : ids, anyOn ? 'off' : 'on');
+    await this.call(ids, anyOn ? 'turn_off' : 'turn_on', {}, true);
   }
 
   /** Dim and Bright: the room's lights that are on, or every dimmable light in it when none is. */
@@ -628,7 +674,7 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     const ids = (lit.length ? lit : states).map((x) => x.l.entity);
     this.intend(ids, true, pct);
     this.update();
-    void this.setKeptOff(ids, false);
-    await this.call(ids, 'turn_on', { brightness_pct: pct });
+    void this.setHold(ids, 'on');
+    await this.call(ids, 'turn_on', { brightness_pct: pct }, true);
   }
 }

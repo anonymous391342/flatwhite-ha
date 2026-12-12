@@ -210,6 +210,16 @@ ul { padding: 0; list-style: none; }
 .foot-dot[data-level="charging"] { background: var(--water); }
 
 /* Map: OpenStreetMap tiles, a 3 × 3 block centred on the tracker, with a marker on its position */
+/* The cat's photo in the map's top left corner: the same round cutout as the photo view. */
+.map-avatar {
+  position: absolute; top: 12px; left: 12px; z-index: 4;
+  width: 56px; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+  background: var(--well); box-shadow: 0 0 0 3px var(--well), 0 8px 18px -10px var(--drop);
+  pointer-events: none;
+}
+.map-avatar-photo { position: absolute; display: block; max-width: none; object-fit: cover; user-select: none; }
+.map-avatar-photo[hidden] { display: none; }
+
 .map {
   position: relative; flex: 1 1 auto; min-height: 0; width: 100%;
   border-radius: 24px; overflow: hidden; background: var(--well);

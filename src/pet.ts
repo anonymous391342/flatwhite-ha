@@ -302,6 +302,11 @@ export class FlatwhitePetCard extends HTMLElement {
     setStyleProp(n.photo, 'height', `${zoom}%`);
     setStyleProp(n.photo, 'left', `${-(zoom - 100) * fx}%`);
     setStyleProp(n.photo, 'top', `${-(zoom - 100) * fy}%`);
+    // The map's avatar uses the same framing, so both show the same crop.
+    setStyleProp(n.mapAvatarPhoto, 'width', `${zoom}%`);
+    setStyleProp(n.mapAvatarPhoto, 'height', `${zoom}%`);
+    setStyleProp(n.mapAvatarPhoto, 'left', `${-(zoom - 100) * fx}%`);
+    setStyleProp(n.mapAvatarPhoto, 'top', `${-(zoom - 100) * fy}%`);
     const input = n.zoomInput as HTMLInputElement;
     if (input.value !== String(zoom)) input.value = String(zoom);
     // The slider's fill follows the zoom, so it is never empty.
@@ -530,7 +535,15 @@ export class FlatwhitePetCard extends HTMLElement {
     };
     mapActions.append(liveBtn, divider(), historyGroup, divider(), mapBattery);
     this.nodes.mapBattery = mapBattery;
-    map.append(tiles, track, accuracy, marker, credit, noPosition, mapActions, zoomCtrl);
+    // The cat's photo in the top left corner, cut out the same way as on the photo view.
+    const mapAvatar = el('div', 'map-avatar');
+    mapAvatar.setAttribute('aria-hidden', 'true');
+    const mapAvatarPhoto = el('img', 'map-avatar-photo');
+    mapAvatarPhoto.alt = '';
+    mapAvatarPhoto.draggable = false;
+    this.nodes.mapAvatarPhoto = mapAvatarPhoto;
+    mapAvatar.append(mapAvatarPhoto);
+    map.append(tiles, track, accuracy, marker, credit, noPosition, mapActions, zoomCtrl, mapAvatar);
     this.nodes.map = map;
     this.nodes.tiles = tiles;
     this.nodes.marker = marker;
@@ -680,7 +693,9 @@ export class FlatwhitePetCard extends HTMLElement {
     const friendly = tracker?.attributes.friendly_name;
     const name = this.config.name || (typeof friendly === 'string' && friendly) || titleCase(p.split('_').pop() ?? 'Pet');
     const slug = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pet';
-    bindPhoto(n.photo as HTMLImageElement, photoUrl(this.config.photo || `pet-${slug}.webp`), n.fallback);
+    const photoSrc = photoUrl(this.config.photo || `pet-${slug}.webp`);
+    bindPhoto(n.photo as HTMLImageElement, photoSrc, n.fallback);
+    bindPhoto(n.mapAvatarPhoto as HTMLImageElement, photoSrc);
 
     const tone = charging ? 'charging' : !hasPct ? 'unknown' : pct >= 40 ? 'ok' : pct >= 20 ? 'low' : 'empty';
     const dark = this.getAttribute('appearance') ? this.getAttribute('appearance') === 'dark' : !!h.themes?.darkMode;

@@ -59,7 +59,13 @@ header { min-width: 0; }
 }
 .row .lock[hidden] { display: none; }
 .row .lock ha-icon { --mdc-icon-size: 17px; }
-.row .lock.kept { background: var(--well); color: var(--fg); box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low); }
+/* A held light's lock fades between amber and the plain well, so it is obvious the card is overriding the automations. */
+.row .lock.kept { box-shadow: 0 6px 16px -8px var(--glow); animation: fw-held 2.4s ease-in-out infinite; }
+@keyframes fw-held {
+  0%, 100% { background: var(--active); color: var(--active-fg); }
+  50% { background: var(--well); color: var(--fg); }
+}
+@media (prefers-reduced-motion: reduce) { .row .lock.kept { animation: none; background: var(--active); color: var(--active-fg); } }
 @media (hover: hover) { .row .lock:hover { color: var(--fg); } }
 
 /* The capsule: amber up to the light's level (--lv, set in room-lights.ts). --fw-level is a registered <percentage>,

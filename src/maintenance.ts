@@ -76,6 +76,8 @@ export interface MaintenanceTask {
   lasts?: Record<string, number>;
   /** The button's word. Default "Done". */
   done_label?: string;
+  /** Also a pill in Happening now from the day it is due until it is done (the Done button moves it on). */
+  pill?: boolean;
   /**
    * A switch (input_boolean) for a mode the task is done in, e.g. the coffee machine's maintenance mode that keeps it
    * from going to standby. A button before Done turns it on; while it is on the row waits under Keep in mind with its
