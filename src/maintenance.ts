@@ -12,6 +12,8 @@ import glass from './glass.css' with { type: 'text' };
  *  - problems (binary sensors of class problem that are on, e.g. a vacuum's dock or a coffee machine's empty tank);
  *  - updates waiting to be installed (update.* that are on), installable from the card;
  *  - cleaning that is overdue (sensor.…_last_cleaning…), with a Backflush / Self clean button when the device has one;
+ *  - your own tasks (`tasks:`): something to do every so many days, counted from the day it was last done, which a
+ *    date helper keeps (input_datetime). Done sets it to now, so the next one falls that many days later, whatever day it was;
  *  - a robot's station tanks, the way the MOVA automations decide it: the dirty tank needs emptying when the
  *    "dirty tank needs emptying" helper is on and the tank is back in the station (taken out means it is being emptied),
  *    the clean tank when the robot's low-water warning is set.
@@ -39,13 +41,42 @@ export interface MaintenanceConfig {
   clean_days?: number;
   batteries?: boolean;
   updates?: boolean;
+  /** Your own recurring tasks, each counted from the day it was last done. */
+  tasks?: MaintenanceTask[];
   /** The helper an automation turns on after a mopping run, e.g. input_boolean.mova_z60_dirty_tank_needs_emptying. Found on its own when its id ends in dirty_tank_needs_emptying. */
   dirty_tank_flag?: string;
 }
 
+/** A task you set: due `every_days` after the day it was last done (a date helper), however late it was done. */
+export interface MaintenanceTask {
+  name: string;
+  /** input_datetime with a date (and a time), set to now by the card's Done button. */
+  last_done: string;
+  /** Days from the day it was done to the day it is due again. Default 7. */
+  every_days?: number;
+  icon?: string;
+  /** Where or what, under the name (e.g. "Linea Micra"). */
+  device?: string;
+  /** Days ahead that it shows under Coming up. Default 1 (the day before). */
+  soon_days?: number;
+}
+
+/**
+ * When a task is due, in whole days from today (0 today, below 0 overdue). Counted in calendar days in the local time
+ * zone, so a task done late on Friday is due the Friday after, any time that day. The helper's date is read as local,
+ * as Home Assistant shows it. Undefined when it has no date yet.
+ */
+export function taskDue(lastDone: string | undefined, everyDays: number, now = new Date()): { due: Date; days: number } | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(lastDone ?? '');
+  if (!m) return undefined;
+  const due = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + everyDays);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return { due, days: Math.round((due.getTime() - today.getTime()) / 86400000) };
+}
+
 type Severity = 'urgent' | 'soon' | 'ok';
-type Kind = 'part' | 'battery' | 'problem' | 'update' | 'clean' | 'tank';
-interface Action { label: string; domain: string; service: string; entity: string; }
+type Kind = 'part' | 'battery' | 'problem' | 'update' | 'clean' | 'tank' | 'task';
+interface Action { label: string; domain: string; service: string; entity: string; /** Made when it runs (Done's time is the moment of the tap). */ data?: () => Record<string, unknown>; }
 interface Item {
   id: string;
   kind: Kind;
@@ -455,6 +486,31 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       }
     }
 
+    // Your own tasks: due so many days after the day they were last done.
+    for (const t of c.tasks ?? []) {
+      const e = this.s(t.last_done);
+      if (!e || !t.name) continue;
+      const every = t.every_days ?? 7;
+      const due = taskDue(e.state, every);
+      const done = { label: 'Done', domain: 'input_datetime', service: 'set_datetime', entity: t.last_done, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }) };
+      if (!due) {
+        out.push({ id: t.last_done, kind: 'task', severity: 'soon', icon: t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: 'Not done yet', action: done });
+        continue;
+      }
+      const d = due.days;
+      const severity: Severity = d <= 0 ? 'urgent' : d <= (t.soon_days ?? 1) ? 'soon' : 'ok';
+      const weekday = due.due.toLocaleDateString(this.data?.locale?.language || undefined, { weekday: 'long' });
+      const detail = d < -1 ? `${-d} days overdue` : d === -1 ? 'Overdue since yesterday' : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : d < 7 ? `Due ${weekday}` : d === 7 ? `Due next ${weekday}` : `Due in ${d} days`;
+      out.push({
+        id: t.last_done, kind: 'task', severity, icon: t.icon ?? 'mdi:calendar-check-outline', title: t.name,
+        device: t.device ?? `Every ${every === 7 ? 'week' : every === 1 ? 'day' : `${every} days`}`, detail,
+        // How much of the interval is left, as a bar: full the day it was done, empty the day it is due.
+        level: Math.max(0, Math.min(100, (d / every) * 100)), valueText: d <= 0 ? 'Due' : `${d} d`,
+        // Done is always there: done early, the next one is counted from that day too.
+        action: done,
+      });
+    }
+
     const days = c.clean_days ?? 14;
     for (const id of this.ids.cleaning) {
       const e = this.s(id);
@@ -478,7 +534,9 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     for (const i of out) { i.area = this.device(i.id).area; const k = `${i.title}|${i.device}`; seen.set(k, (seen.get(k) ?? 0) + 1); }
     for (const i of out) if ((seen.get(`${i.title}|${i.device}`) ?? 0) > 1 && i.area && i.device !== i.area) i.device = i.device ? `${i.device}, ${i.area}` : i.area;
 
-    return out.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.level ?? -1) - (b.level ?? -1) || a.title.localeCompare(b.title));
+    // Your own tasks first in each column (they are what you set up to see), then the rest by how little is left.
+    const mine = (i: Item) => (i.kind === 'task' ? 0 : 1);
+    return out.sort((a, b) => RANK[a.severity] - RANK[b.severity] || mine(a) - mine(b) || (a.level ?? -1) - (b.level ?? -1) || a.title.localeCompare(b.title));
   }
 
   /** Actions ask once more before they run: the first tap arms the button ("Confirm"), the second within 4 s runs it. */
@@ -497,7 +555,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     this.busy.add(item.id);
     this.update();
     let sent = false;
-    try { await this.data.callService(a.domain, a.service, { entity_id: a.entity }); sent = true; }
+    try { await this.data.callService(a.domain, a.service, { entity_id: a.entity, ...(a.data?.() ?? {}) }); sent = true; }
     catch (err) { this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message: `${item.title}: ${(err as Error)?.message ?? 'could not run'}` }, bubbles: true, composed: true })); }
     // An update can take a while to report that it is installing: until it does (or a minute passes), the button stays
     // "Starting…" and can't be pressed again. A failed call frees it at once.
