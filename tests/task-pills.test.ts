@@ -93,7 +93,7 @@ describe('The coffee pill in maintenance mode', () => {
     const hass: any = {
       states, entities: {}, devices: {}, areas: {}, floors: {}, themes: { darkMode: false }, user: { is_admin: false },
       config: { latitude: 53.16, longitude: 8.24 }, locale: { language: 'en-GB' },
-      connection: { connected: true }, callWS: async () => ({}), callService: async () => {},
+      connection: { connected: true }, callWS: async (m: any) => (String(m?.type).endsWith('/list') ? [] : {}), callService: async () => {},
     };
     const card = document.createElement('flatwhite-home-card') as any;
     card.setConfig({ discover: false, coffee: { entity: 'switch.espresso' }, maintenance: { tasks: [{ name: 'Coffee machine', last_done: 'input_datetime.coffee', every_days: 7, mode: 'input_boolean.coffee_mode', turn_on: 'switch.espresso', turn_off: 'switch.espresso' }] } });
