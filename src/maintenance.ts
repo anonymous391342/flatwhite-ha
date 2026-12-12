@@ -80,8 +80,8 @@ export interface MaintenanceTask {
   pill?: boolean;
   /**
    * A switch (input_boolean) for a mode the task is done in, e.g. the coffee machine's maintenance mode that keeps it
-   * from going to standby. A button before Done turns it on; while it is on the row waits under Keep in mind with its
-   * buttons showing, and Done turns it off again.
+   * from going to standby. A button turns it on; while it is on the row stays under Needs attention with its buttons
+   * showing, and Done turns it off again.
    */
   mode?: string;
   /** The mode button's word. Default "Maintenance mode". */
@@ -546,14 +546,15 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       // A task done in a mode can only be finished in it: Done shows once the mode is on, the mode button before that.
       const finish = t.mode && !moding ? undefined : done;
       if (!due) {
-        out.push({ id: t.last_done, kind: 'task', severity: moding ? 'mind' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: finish, extra: modeButton, active: moding });
+        out.push({ id: t.last_done, kind: 'task', severity: moding ? 'urgent' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: finish, extra: modeButton, active: moding });
         continue;
       }
       const d = due.days;
       // A seasonal task is a must only in season; out of it, once due, it waits under Keep in mind.
       const inSeason = !t.season || this.s(t.season)?.state !== 'off';
       const due_: Severity = d <= 0 ? (inSeason ? 'urgent' : 'mind') : d <= (t.soon_days ?? 1) && inSeason ? 'soon' : 'ok';
-      const severity: Severity = moding ? 'mind' : due_;
+      // In maintenance mode it stays under Needs attention until Done.
+      const severity: Severity = moding ? 'urgent' : due_;
       const locale = this.data?.locale?.language || undefined;
       const weekday = due.due.toLocaleDateString(locale, { weekday: 'long' });
       let detail = d < -1 ? `${-d} days overdue` : d === -1 ? 'Overdue since yesterday' : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : d < 7 ? `Due ${weekday}` : d === 7 ? `Due next ${weekday}` : `Due in ${d} days`;

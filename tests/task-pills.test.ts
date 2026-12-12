@@ -109,7 +109,7 @@ describe('The coffee pill in maintenance mode', () => {
     expect(pill()!.textContent).toContain('Starting up');
     const badge = pill()!.querySelector('.activity-icon')!;
     expect(badge.classList.contains('pulse')).toBe(true);
-    expect(badge.querySelector('ha-icon')?.getAttribute('icon')).toBe('mdi:wrench-clock');
+    expect(badge.querySelector('ha-icon')?.getAttribute('icon')).toBe('mdi:wrench');
   });
 
   test('on, the machine not on yet right after the tap: says it is being switched on', () => {

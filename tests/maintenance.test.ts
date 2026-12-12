@@ -101,9 +101,9 @@ describe('a task with a mode (the coffee machine\'s maintenance mode)', () => {
     card.remove();
   });
 
-  test('on: the row waits under Keep in mind with Done showing; Done records the day, ends the mode, switches the machine off', async () => {
+  test('on: the row stays under Needs attention with Done showing; Done records the day, ends the mode, switches the machine off', async () => {
     const { card, row, calls, shown } = await setup('on');
-    expect(row.closest('section')?.className).toContain('mind');
+    expect(row.closest('section')?.className).toContain('urgent');
     expect(row.className).toContain('active');
     expect(row.querySelector('.item-sub')?.textContent).toContain('Maintenance mode on');
     expect(shown()).toEqual(['Done']);
