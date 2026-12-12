@@ -74,3 +74,47 @@ describe('seasonal tasks', () => {
     card.remove();
   });
 });
+
+describe('a task with a mode (the coffee machine\'s maintenance mode)', () => {
+  const setup = async (mode: 'on' | 'off') => {
+    if (!customElements.get('flatwhite-maintenance-card')) customElements.define('flatwhite-maintenance-card', FlatwhiteMaintenanceCard);
+    const card = document.createElement('flatwhite-maintenance-card') as any;
+    card.setConfig({ tasks: [{ name: 'Coffee machine', last_done: 'input_datetime.coffee', every_days: 7, mode: 'input_boolean.coffee_mode', turn_off: 'switch.coffee' }] });
+    document.body.append(card);
+    const calls: unknown[][] = [];
+    const e = (entity_id: string, state: string) => ({ entity_id, state, attributes: {} });
+    const d = new Date(); const p = (n: number) => String(n).padStart(2, '0');
+    const last = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate() - 0)} 08:00:00`;
+    card.hass = { states: { 'input_datetime.coffee': e('input_datetime.coffee', last), 'input_boolean.coffee_mode': e('input_boolean.coffee_mode', mode), 'switch.coffee': e('switch.coffee', 'on') }, entities: {}, devices: {}, areas: {}, callService: async (...a: unknown[]) => { calls.push(a); } };
+    const row = card.shadowRoot.querySelector('[data-id="input_datetime.coffee"]') as HTMLElement;
+    const shown = () => [...row.querySelectorAll<HTMLButtonElement>('.action')].filter(b => !b.hidden).map(b => b.textContent);
+    return { card, row, calls, shown };
+  };
+
+  test('off: a Maintenance mode button sits before Done, and one tap turns the mode on', async () => {
+    const { card, row, calls, shown } = await setup('off');
+    expect(shown()).toEqual(['Maintenance mode', 'Done']);
+    row.querySelector<HTMLButtonElement>('.action.extra')!.click();
+    await new Promise(r => setTimeout(r, 0));
+    expect(calls[0]).toEqual(['input_boolean', 'turn_on', { entity_id: 'input_boolean.coffee_mode' }]);
+    card.remove();
+  });
+
+  test('on: the row waits under Keep in mind with Done showing; Done records the day, ends the mode, switches the machine off', async () => {
+    const { card, row, calls, shown } = await setup('on');
+    expect(row.closest('section')?.className).toContain('mind');
+    expect(row.className).toContain('active');
+    expect(row.querySelector('.item-sub')?.textContent).toContain('Maintenance mode on');
+    expect(shown()).toEqual(['Done']);
+    const done = row.querySelector<HTMLButtonElement>('.action:not(.extra)')!;
+    done.click(); // arms ("Confirm")
+    done.click(); // runs
+    await new Promise(r => setTimeout(r, 0));
+    expect(calls.map(c => `${c[0]}.${c[1]} ${(c[2] as { entity_id: string }).entity_id}`)).toEqual([
+      'input_datetime.set_datetime input_datetime.coffee',
+      'input_boolean.turn_off input_boolean.coffee_mode',
+      'homeassistant.turn_off switch.coffee',
+    ]);
+    card.remove();
+  });
+});

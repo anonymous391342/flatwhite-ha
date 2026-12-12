@@ -121,7 +121,7 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
   /* Hidden, the button also gives back its width, so the row's text gets the full row. */
   .item .action { opacity: 0; max-width: 0; padding-left: 0; padding-right: 0; margin-left: -8px; transform: translateY(4px) scale(.96); pointer-events: none; overflow: hidden; transition: opacity .2s ease, max-width .3s cubic-bezier(.2, .8, .2, 1), padding .3s cubic-bezier(.2, .8, .2, 1), margin .3s cubic-bezier(.2, .8, .2, 1), transform .25s cubic-bezier(.2, .8, .2, 1), background-color .25s, color .25s, box-shadow .35s; }
   .item .action:disabled { opacity: 0; }
-  .item:hover .action, .item:focus-within .action, .item .action.armed, .item .action.waiting { opacity: 1; max-width: 200px; padding-left: 12px; padding-right: 12px; margin-left: 0; transform: none; pointer-events: auto; }
+  .item:hover .action, .item:focus-within .action, .item.active .action, .item .action.armed, .item .action.waiting { opacity: 1; max-width: 200px; padding-left: 12px; padding-right: 12px; margin-left: 0; transform: none; pointer-events: auto; }
   .item:hover .action:disabled { opacity: .55; }
   .item .action.waiting:disabled { opacity: .8; }
 }

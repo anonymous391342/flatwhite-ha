@@ -76,6 +76,16 @@ export interface MaintenanceTask {
   lasts?: Record<string, number>;
   /** The button's word. Default "Done". */
   done_label?: string;
+  /**
+   * A switch (input_boolean) for a mode the task is done in, e.g. the coffee machine's maintenance mode that keeps it
+   * from going to standby. A button before Done turns it on; while it is on the row waits under Keep in mind with its
+   * buttons showing, and Done turns it off again.
+   */
+  mode?: string;
+  /** The mode button's word. Default "Maintenance mode". */
+  mode_label?: string;
+  /** Switched off when Done is tapped (e.g. the coffee machine, once its maintenance is finished). */
+  turn_off?: string;
 }
 
 /**
@@ -94,7 +104,8 @@ export function taskDue(lastDone: string | undefined, everyDays: number, now = n
 /** Keep in mind (mind): due, but only worth doing when the season says so. */
 type Severity = 'urgent' | 'soon' | 'mind' | 'ok';
 type Kind = 'part' | 'battery' | 'problem' | 'update' | 'clean' | 'tank' | 'task';
-interface Action { label: string; domain: string; service: string; entity: string; /** Made when it runs (Done's time is the moment of the tap). */ data?: () => Record<string, unknown>; }
+interface Call { domain: string; service: string; entity: string }
+interface Action { label: string; domain: string; service: string; entity: string; /** Made when it runs (Done's time is the moment of the tap). */ data?: () => Record<string, unknown>; /** Run after it, in order (Done also ends a mode and switches a machine off). */ also?: Call[]; }
 interface Item {
   id: string;
   kind: Kind;
@@ -108,6 +119,10 @@ interface Item {
   /** A colour for the meter (ink cartridges show their own). */
   tint?: string;
   action?: Action;
+  /** A second button before the action, run on one tap (it only starts a mode). */
+  extra?: Action;
+  /** A mode is on: the row keeps its buttons showing. */
+  active?: boolean;
   progress?: number;
   area?: string;
   /** Shown instead of the percentage (the salt sensor's Full / Low / Empty). */
@@ -123,7 +138,7 @@ const START_MS = 60000;
 const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 const SPRING = 'cubic-bezier(.34, 1.56, .64, 1)';
 const LIST_GAP = 6;
-interface RowNodes { main: HTMLButtonElement; glyph: HTMLElement; title: HTMLElement; sub: HTMLElement; subStem: HTMLElement; subNum: HTMLElement; meter: HTMLElement; fill: HTMLElement; value: HTMLElement; action: HTMLButtonElement; label: HTMLElement; item?: Item; }
+interface RowNodes { main: HTMLButtonElement; glyph: HTMLElement; title: HTMLElement; sub: HTMLElement; subStem: HTMLElement; subNum: HTMLElement; meter: HTMLElement; fill: HTMLElement; value: HTMLElement; action: HTMLButtonElement; label: HTMLElement; extra: HTMLButtonElement; extraLabel: HTMLElement; item?: Item; }
 interface Entry { id: string; build: () => HTMLElement; patch: (li: HTMLElement) => void; }
 
 const PART = /(filter|brush|_ink$|toner|salt|rinse_aid|twindos|detergent|mop|scale_inhibitor|descal|consumable|dust_bag|drum|_tank_left$)/;
@@ -511,15 +526,26 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       if (!e || !t.name) continue;
       const every = t.every_days ?? 7;
       const due = taskDue(e.state, every);
-      const done = { label: t.done_label ?? 'Done', domain: 'input_datetime', service: 'set_datetime', entity: t.last_done, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }) };
+      // Done records the day, ends the task's mode and switches off what it names (the coffee machine after its maintenance).
+      const also: Call[] = [
+        ...(t.mode ? [{ domain: 'input_boolean', service: 'turn_off', entity: t.mode }] : []),
+        ...(t.turn_off ? [{ domain: 'homeassistant', service: 'turn_off', entity: t.turn_off }] : []),
+      ];
+      const done: Action = { label: t.done_label ?? 'Done', domain: 'input_datetime', service: 'set_datetime', entity: t.last_done, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }), also };
+      // The mode: its button sits before Done while it is off; while it is on the row waits under Keep in mind, buttons showing.
+      const modeLabel = t.mode_label ?? 'Maintenance mode';
+      const moding = !!t.mode && this.s(t.mode)?.state === 'on';
+      const modeButton: Action | undefined = t.mode && this.s(t.mode) && !moding ? { label: modeLabel, domain: 'input_boolean', service: 'turn_on', entity: t.mode } : undefined;
+      const modeLine = `${modeLabel} on`;
       if (!due) {
-        out.push({ id: t.last_done, kind: 'task', severity: 'soon', icon: t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: 'Not done yet', action: done });
+        out.push({ id: t.last_done, kind: 'task', severity: moding ? 'mind' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: done, extra: modeButton, active: moding });
         continue;
       }
       const d = due.days;
       // A seasonal task is a must only in season; out of it, once due, it waits under Keep in mind.
       const inSeason = !t.season || this.s(t.season)?.state !== 'off';
-      const severity: Severity = d <= 0 ? (inSeason ? 'urgent' : 'mind') : d <= (t.soon_days ?? 1) && inSeason ? 'soon' : 'ok';
+      const due_: Severity = d <= 0 ? (inSeason ? 'urgent' : 'mind') : d <= (t.soon_days ?? 1) && inSeason ? 'soon' : 'ok';
+      const severity: Severity = moding ? 'mind' : due_;
       const locale = this.data?.locale?.language || undefined;
       const weekday = due.due.toLocaleDateString(locale, { weekday: 'long' });
       let detail = d < -1 ? `${-d} days overdue` : d === -1 ? 'Overdue since yesterday' : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : d < 7 ? `Due ${weekday}` : d === 7 ? `Due next ${weekday}` : `Due in ${d} days`;
@@ -536,7 +562,10 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       }
       // Waiting: say why and show it. Rain beats cold, since it is the one that changes by the hour.
       let icon_ = t.icon ?? 'mdi:calendar-check-outline';
-      if (severity === 'mind') {
+      if (moding) {
+        detail = [modeLine, detail].join(' · ');
+        icon_ = 'mdi:wrench-clock';
+      } else if (severity === 'mind') {
         const raining = !!t.rain && this.s(t.rain)?.state === 'on';
         detail = [detail, raining ? 'Rain coming' : (t.off_season ?? 'Out of season')].filter(Boolean).join(' · ');
         icon_ = raining ? (t.rain_icon ?? 'mdi:weather-rainy') : (t.off_icon ?? icon_);
@@ -548,7 +577,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         // Once due the bar is gone: the line says it, and the words get the room.
         level: d > 0 ? Math.min(100, (d / every) * 100) : undefined, valueText: `${d} d`,
         // Done is always there: done early, the next one is counted from that day too.
-        action: done,
+        action: done, extra: modeButton, active: moding,
       });
     }
 
@@ -596,7 +625,11 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     this.busy.add(item.id);
     this.update();
     let sent = false;
-    try { await this.data.callService(a.domain, a.service, { entity_id: a.entity, ...(a.data?.() ?? {}) }); sent = true; }
+    try {
+      await this.data.callService(a.domain, a.service, { entity_id: a.entity, ...(a.data?.() ?? {}) });
+      sent = true;
+      for (const c of a.also ?? []) await this.data.callService(c.domain, c.service, { entity_id: c.entity });
+    }
     catch (err) { this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message: `${item.title}: ${(err as Error)?.message ?? 'could not run'}` }, bubbles: true, composed: true })); }
     // An update can take a while to report that it is installing: until it does (or a minute passes), the button stays
     // "Starting…" and can't be pressed again. A failed call frees it at once.
@@ -608,6 +641,18 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     if (!sent || item.kind === 'update') { this.update(); return; }
     this.busy.add(item.id);
     setTimeout(() => { this.busy.delete(item.id); this.update(); }, 1500);
+  }
+
+  /** The second button (a mode's): one tap, since starting a mode does nothing that can't be undone by Done. */
+  private async actExtra(item: Item) {
+    const a = item.extra;
+    if (!a || !this.data || this.busy.has(`${item.id}|extra`)) return;
+    this.busy.add(`${item.id}|extra`);
+    this.update();
+    try { await this.data.callService(a.domain, a.service, { entity_id: a.entity }); }
+    catch (err) { this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message: `${item.title}: ${(err as Error)?.message ?? 'could not run'}` }, bubbles: true, composed: true })); }
+    this.busy.delete(`${item.id}|extra`);
+    this.update();
   }
 
   // ---------- Motion helpers ----------
@@ -777,16 +822,21 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     const label = el('span', 'action-label');
     action.append(label);
     action.addEventListener('click', () => { const it = this.rows.get(li)?.item; if (it) void this.act(it); });
-    li.append(main, action);
-    meter.hidden = action.hidden = true;
-    this.rows.set(li, { main, glyph: glyphBox, title, sub, subStem, subNum, meter, fill, value, action, label });
+    const extra = el('button', 'action extra') as HTMLButtonElement;
+    extra.type = 'button';
+    const extraLabel = el('span', 'action-label');
+    extra.append(extraLabel);
+    extra.addEventListener('click', () => { const it = this.rows.get(li)?.item; if (it) void this.actExtra(it); });
+    li.append(main, extra, action);
+    meter.hidden = action.hidden = extra.hidden = true;
+    this.rows.set(li, { main, glyph: glyphBox, title, sub, subStem, subNum, meter, fill, value, action, label, extra, extraLabel });
     return li;
   }
 
   private patchRow(li: HTMLElement, item: Item) {
     const r = this.rows.get(li)!;
     r.item = item;
-    const cls = `item ${item.severity} kind-${item.kind}`;
+    const cls = `item ${item.severity} kind-${item.kind}${item.active ? ' active' : ''}`;
     if (li.className !== cls) li.className = cls;
     this.swapIcon(r.glyph, item.icon);
     this.swap(r.title, item.title);
@@ -822,6 +872,15 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       this.swap(r.label, starting ? 'Starting…' : busy ? 'Sent' : armed ? 'Confirm' : item.action.label, r.action);
     }
     this.reveal(r.action, !!item.action);
+
+    // The mode's button, before the action.
+    if (item.extra) {
+      const busy = this.busy.has(`${item.id}|extra`);
+      if (r.extra.disabled !== busy) r.extra.disabled = busy;
+      setAttr(r.extra, 'aria-label', `${item.extra.label}: ${item.title}`);
+      this.swap(r.extraLabel, item.extra.label, r.extra);
+    }
+    this.reveal(r.extra, !!item.extra);
   }
 
   private itemEntry(item: Item): Entry { return { id: item.id, build: () => this.buildRow(), patch: li => this.patchRow(li, item) }; }
