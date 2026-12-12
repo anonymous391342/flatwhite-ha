@@ -91,9 +91,9 @@ describe('a task with a mode (the coffee machine\'s maintenance mode)', () => {
     return { card, row, calls, shown };
   };
 
-  test('off: a Maintenance mode button sits before Done, and one tap turns the mode and the machine on', async () => {
+  test('off: only the Maintenance mode button shows (no Done before it), and one tap turns the mode and the machine on', async () => {
     const { card, row, calls, shown } = await setup('off');
-    expect(shown()).toEqual(['Maintenance mode', 'Done']);
+    expect(shown()).toEqual(['Maintenance mode']);
     row.querySelector<HTMLButtonElement>('.action.extra')!.click();
     await new Promise(r => setTimeout(r, 0));
     expect(calls).toEqual([['input_boolean', 'turn_on', { entity_id: 'input_boolean.coffee_mode' }], ['homeassistant', 'turn_on', { entity_id: 'switch.coffee' }]]);

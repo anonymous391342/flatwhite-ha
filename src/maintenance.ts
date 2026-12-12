@@ -541,8 +541,10 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         ? { label: modeLabel, domain: 'input_boolean', service: 'turn_on', entity: t.mode, also: t.turn_on ? [{ domain: 'homeassistant', service: 'turn_on', entity: t.turn_on }] : [] }
         : undefined;
       const modeLine = `${modeLabel} on`;
+      // A task done in a mode can only be finished in it: Done shows once the mode is on, the mode button before that.
+      const finish = t.mode && !moding ? undefined : done;
       if (!due) {
-        out.push({ id: t.last_done, kind: 'task', severity: moding ? 'mind' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: done, extra: modeButton, active: moding });
+        out.push({ id: t.last_done, kind: 'task', severity: moding ? 'mind' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: finish, extra: modeButton, active: moding });
         continue;
       }
       const d = due.days;
@@ -580,8 +582,8 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         // How much of the interval is left, as a bar: full the day it was done, empty the day it is due.
         // Once due the bar is gone: the line says it, and the words get the room.
         level: d > 0 ? Math.min(100, (d / every) * 100) : undefined, valueText: `${d} d`,
-        // Done is always there: done early, the next one is counted from that day too.
-        action: done, extra: modeButton, active: moding,
+        // Done is always there (once a task's mode is on): done early, the next one is counted from that day too.
+        action: finish, extra: modeButton, active: moding,
       });
     }
 
