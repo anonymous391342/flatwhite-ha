@@ -21,6 +21,7 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); opacity: .5; }
 .maintenance[data-state="ok"] .dot { background: #30d158; opacity: 1; box-shadow: 0 0 0 3px rgba(48, 209, 88, .18); }
 .maintenance[data-state="soon"] .dot { background: #ff9f0a; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 159, 10, .2); }
+.maintenance[data-state="mind"] .dot { background: #0a84ff; opacity: 1; box-shadow: 0 0 0 3px rgba(10, 132, 255, .18); }
 .maintenance[data-state="urgent"] .dot { background: #ff453a; opacity: 1; box-shadow: 0 0 0 3px rgba(255, 69, 58, .2); }
 .maintenance[data-state="urgent"] .status { color: var(--fg); }
 /* Settings, top right as on the coffee card: shown on hover (always on touch screens). */
@@ -35,19 +36,34 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 @container (min-width: 600px) { .maintenance[data-size="2"] .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 600px) and (max-width: 879px) { .maintenance[data-size="3"] .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } .maintenance[data-size="3"] .fine { grid-column: 1 / -1; } .maintenance[data-size="3"] .fine .items { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 880px) { .maintenance[data-size="3"] .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-/* Coming up stacked under Needs attention: one column with All good beside both (two columns), or simply below in one. */
-.maintenance[data-stacked] .columns > .soon { margin-top: 4px; }
+/*
+ * The first column holds Needs attention, then Coming up when it is stacked there, then Keep in mind; the other
+ * columns run the full height beside it. One column: simply in page order.
+ */
+.maintenance .columns > .soon, .maintenance .columns > .mind { align-self: start; }
+.maintenance[data-stacked] .columns > .soon, .columns > .mind { margin-top: 4px; }
 @container (min-width: 600px) {
-  .maintenance[data-stacked][data-size="2"] .columns { grid-template-rows: auto 1fr; }
-  .maintenance[data-stacked][data-size="2"] .columns > .urgent { grid-column: 1; grid-row: 1; }
-  .maintenance[data-stacked][data-size="2"] .columns > .soon { grid-column: 1; grid-row: 2; align-self: start; }
-  .maintenance[data-stacked][data-size="2"] .columns > .fine { grid-column: 2; grid-row: 1 / span 2; }
+  .maintenance[data-size="2"] .columns, .maintenance[data-size="3"] .columns { grid-template-rows: auto auto 1fr; }
+  .maintenance:is([data-size="2"], [data-size="3"]) .columns > .urgent { grid-column: 1; grid-row: 1; align-self: start; }
+  .maintenance:is([data-size="2"], [data-size="3"]):not([data-stacked]) .columns > .mind { grid-column: 1; grid-row: 2 / span 2; }
+  .maintenance[data-stacked]:is([data-size="2"], [data-size="3"]) .columns > .soon { grid-column: 1; grid-row: 2; }
+  .maintenance[data-stacked]:is([data-size="2"], [data-size="3"]) .columns > .mind { grid-column: 1; grid-row: 3; }
+  .maintenance[data-size="2"]:not([data-stacked]) .columns > .soon, .maintenance[data-size="2"] .columns > .fine { grid-column: 2; grid-row: 1 / span 3; }
+  /* Three columns on a card too narrow for them: two, with All good across the bottom. */
+  .maintenance[data-size="3"] .columns > .soon { grid-column: 2; grid-row: 1 / span 3; }
+  .maintenance[data-size="3"] .columns > .fine { grid-column: 1 / -1; grid-row: 4; }
 }
+@container (min-width: 880px) {
+  .maintenance[data-size="3"] .columns > .fine { grid-column: 3; grid-row: 1 / span 3; }
+}
+
 .section-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 650; margin: 0 2px 6px; }
 .count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim-low); color: var(--muted); }
 .urgent .count { background: rgba(255, 69, 58, .16); color: #d70015; box-shadow: none; }
 .soon .count { background: rgba(255, 159, 10, .18); color: #b25000; box-shadow: none; }
 .fine .count { background: rgba(48, 209, 88, .16); color: #1f7a3d; box-shadow: none; }
+.mind .count { background: rgba(10, 132, 255, .14); color: #0060c7; box-shadow: none; }
+.dark .mind .count { color: #7cb6ff; }
 .dark .fine .count { color: #7fd39a; }
 .count:empty { display: none; }
 .dark .urgent .count { color: #ff9f97; }
@@ -59,6 +75,9 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
 .item { --sev: var(--muted); --sev-bg: var(--well); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 6px; min-width: 0; border-radius: 18px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 1px 0 var(--rim-low); }
 .item.urgent { --sev: #ff453a; --sev-bg: rgba(255, 69, 58, .14); }
 .item.soon { --sev: #ff9f0a; --sev-bg: rgba(255, 159, 10, .16); }
+.item.mind { --sev: #0a84ff; --sev-bg: rgba(10, 132, 255, .14); }
+.light .item.mind { --sev-ink: #0060c7; }
+.dark .item.mind { --sev-ink: #7cb6ff; }
 .light .item.urgent { --sev-ink: #d70015; }
 .light .item.soon { --sev-ink: #b25000; }
 .dark .item.urgent { --sev-ink: #ff8a80; }

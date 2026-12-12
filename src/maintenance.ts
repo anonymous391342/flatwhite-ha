@@ -59,6 +59,17 @@ export interface MaintenanceTask {
   device?: string;
   /** Days ahead that it shows under Coming up. Default 1 (the day before). */
   soon_days?: number;
+  /**
+   * Only a must while this is on (e.g. binary_sensor.tick_season). While it is off the task never turns red or yellow:
+   * once due it waits under Keep in mind, until the season comes or it is done.
+   */
+  season?: string;
+  /** Under Keep in mind, why it can wait. Default "Out of season". */
+  off_season?: string;
+  /** How long each part of it lasts, when they differ (e.g. { Ticks: 21, Fleas: 30 }): the row says which ran out. */
+  lasts?: Record<string, number>;
+  /** The button's word. Default "Done". */
+  done_label?: string;
 }
 
 /**
@@ -74,7 +85,8 @@ export function taskDue(lastDone: string | undefined, everyDays: number, now = n
   return { due, days: Math.round((due.getTime() - today.getTime()) / 86400000) };
 }
 
-type Severity = 'urgent' | 'soon' | 'ok';
+/** Keep in mind (mind): due, but only worth doing when the season says so. */
+type Severity = 'urgent' | 'soon' | 'mind' | 'ok';
 type Kind = 'part' | 'battery' | 'problem' | 'update' | 'clean' | 'tank' | 'task';
 interface Action { label: string; domain: string; service: string; entity: string; /** Made when it runs (Done's time is the moment of the tap). */ data?: () => Record<string, unknown>; }
 interface Item {
@@ -96,7 +108,7 @@ interface Item {
   valueText?: string;
 }
 
-const RANK: Record<Severity, number> = { urgent: 0, soon: 1, ok: 2 };
+const RANK: Record<Severity, number> = { urgent: 0, soon: 1, mind: 2, ok: 3 };
 const PREFS = 'flatwhite-maintenance';
 const ARM_MS = 4000;
 const START_MS = 60000;
@@ -217,7 +229,8 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     head.append(titles, button('Maintenance settings', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'));
 
     const body = el('div', 'columns');
-    for (const [key, label] of [['urgent', 'Needs attention'], ['soon', 'Coming up'], ['fine', 'All good']] as const) {
+    // Keep in mind is no column of its own: it sits in the first column, under Needs attention (and Coming up when stacked).
+    for (const [key, label] of [['urgent', 'Needs attention'], ['soon', 'Coming up'], ['mind', 'Keep in mind'], ['fine', 'All good']] as const) {
       const section = el('section', `group ${key}`);
       const h = el('div', 'section-head');
       h.append(el('span', '', label));
@@ -492,20 +505,36 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       if (!e || !t.name) continue;
       const every = t.every_days ?? 7;
       const due = taskDue(e.state, every);
-      const done = { label: 'Done', domain: 'input_datetime', service: 'set_datetime', entity: t.last_done, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }) };
+      const done = { label: t.done_label ?? 'Done', domain: 'input_datetime', service: 'set_datetime', entity: t.last_done, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }) };
       if (!due) {
         out.push({ id: t.last_done, kind: 'task', severity: 'soon', icon: t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: 'Not done yet', action: done });
         continue;
       }
       const d = due.days;
-      const severity: Severity = d <= 0 ? 'urgent' : d <= (t.soon_days ?? 1) ? 'soon' : 'ok';
-      const weekday = due.due.toLocaleDateString(this.data?.locale?.language || undefined, { weekday: 'long' });
-      const detail = d < -1 ? `${-d} days overdue` : d === -1 ? 'Overdue since yesterday' : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : d < 7 ? `Due ${weekday}` : d === 7 ? `Due next ${weekday}` : `Due in ${d} days`;
+      // A seasonal task is a must only in season; out of it, once due, it waits under Keep in mind.
+      const inSeason = !t.season || this.s(t.season)?.state !== 'off';
+      const severity: Severity = d <= 0 ? (inSeason ? 'urgent' : 'mind') : d <= (t.soon_days ?? 1) && inSeason ? 'soon' : 'ok';
+      const locale = this.data?.locale?.language || undefined;
+      const weekday = due.due.toLocaleDateString(locale, { weekday: 'long' });
+      let detail = d < -1 ? `${-d} days overdue` : d === -1 ? 'Overdue since yesterday' : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : d < 7 ? `Due ${weekday}` : d === 7 ? `Due next ${weekday}` : `Due in ${d} days`;
+      if (t.lasts) {
+        // Parts that last different times (ticks 21 days, fleas 30): which ran out, and until when the rest holds.
+        const parts = Object.entries(t.lasts).map(([part, n]) => ({ part, left: d + (n - every), until: new Date(due.due.getTime() + (n - every) * 86400000) }));
+        const out_ = parts.filter(x => x.left <= 0).map(x => x.part);
+        const held = parts.filter(x => x.left > 0).sort((a, b) => a.left - b.left);
+        const date = (x: Date) => x.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+        const ran = out_.length ? `${out_.join(' and ')} ran out` : '';
+        const holds = held.length ? `${held.map(x => x.part).join(' and ')} until ${date(held[0].until)}` : '';
+        detail = d > 0 ? `Protected until ${date(due.due)}` : [ran, holds].filter(Boolean).join(' · ');
+        detail = detail.charAt(0).toUpperCase() + detail.slice(1);
+      }
+      if (severity === 'mind') detail = [detail, t.off_season ?? 'Out of season'].filter(Boolean).join(' · ');
       out.push({
         id: t.last_done, kind: 'task', severity, icon: t.icon ?? 'mdi:calendar-check-outline', title: t.name,
         device: t.device ?? `Every ${every === 7 ? 'week' : every === 1 ? 'day' : `${every} days`}`, detail,
         // How much of the interval is left, as a bar: full the day it was done, empty the day it is due.
-        level: Math.max(0, Math.min(100, (d / every) * 100)), valueText: d <= 0 ? 'Due' : `${d} d`,
+        // Once due the bar is gone: the line says it, and the words get the room.
+        level: d > 0 ? Math.min(100, (d / every) * 100) : undefined, valueText: `${d} d`,
         // Done is always there: done early, the next one is counted from that day too.
         action: done,
       });
@@ -861,13 +890,21 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     }
     const items = this.items();
     const by = (sev: Severity) => items.filter(i => i.severity === sev);
-    const urgent = by('urgent'), soon = by('soon'), ok = by('ok');
+    const urgent = by('urgent'), soon = by('soon'), mind = by('mind'), ok = by('ok');
 
-    const worst: Severity | 'none' = urgent.length ? 'urgent' : soon.length ? 'soon' : items.length ? 'ok' : 'none';
+    const worst: Severity | 'none' = urgent.length ? 'urgent' : soon.length ? 'soon' : mind.length ? 'mind' : items.length ? 'ok' : 'none';
     setAttr(n.card, 'data-state', worst);
     this.swap(n.statusText, worst === 'none' ? 'Nothing to watch yet'
       : worst === 'ok' ? `All good · ${ok.length} thing${ok.length === 1 ? '' : 's'} checked`
-      : [urgent.length ? `${urgent.length} need${urgent.length === 1 ? 's' : ''} attention` : '', soon.length ? `${soon.length} coming up` : ''].filter(Boolean).join(' · '));
+      : [urgent.length ? `${urgent.length} need${urgent.length === 1 ? 's' : ''} attention` : '', soon.length ? `${soon.length} coming up` : '', mind.length ? `${mind.length} to keep in mind` : ''].filter(Boolean).join(' · '));
+
+    // Keep in mind shows only with something in it.
+    if (n.mindSection.hidden !== !mind.length) {
+      n.mindSection.hidden = !mind.length;
+      if (mind.length && this.moving) n.mindSection.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
+    }
+    this.bump(n.mindCount, mind.length ? String(mind.length) : '');
+    this.reconcile(n.mindList, mind.map(i => this.itemEntry(i)));
 
     this.bump(n.urgentCount, urgent.length ? String(urgent.length) : '');
     this.reconcile(n.urgentList, urgent.length ? urgent.map(i => this.itemEntry(i)) : [this.quietEntry('Nothing needs attention', 'mdi:check')]);
@@ -876,7 +913,8 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
 
     // All good: as many rows as the longest column beside it (at least three), then a row that shows the rest.
     this.bump(n.fineCount, ok.length ? String(ok.length) : '');
-    const beside = stacked ? (urgent.length || 1) + (soon.length || 1) + 1 : Math.max(urgent.length || 1, showSoon ? soon.length || 1 : 0);
+    const first = (urgent.length || 1) + (stacked ? (soon.length || 1) + 1 : 0) + (mind.length ? mind.length + 1 : 0);
+    const beside = Math.max(first, showSoon && !stacked ? soon.length || 1 : 0);
     const limit = Math.max(3, beside);
     const open = this.prefs.open === '1';
     const folds = ok.length > limit + 1;
