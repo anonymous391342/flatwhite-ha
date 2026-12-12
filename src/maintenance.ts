@@ -84,6 +84,8 @@ export interface MaintenanceTask {
   mode?: string;
   /** The mode button's word. Default "Maintenance mode". */
   mode_label?: string;
+  /** Switched on with the mode (e.g. the coffee machine, so its maintenance can start; one that is on stays on). */
+  turn_on?: string;
   /** Switched off when Done is tapped (e.g. the coffee machine, once its maintenance is finished). */
   turn_off?: string;
 }
@@ -535,7 +537,9 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       // The mode: its button sits before Done while it is off; while it is on the row waits under Keep in mind, buttons showing.
       const modeLabel = t.mode_label ?? 'Maintenance mode';
       const moding = !!t.mode && this.s(t.mode)?.state === 'on';
-      const modeButton: Action | undefined = t.mode && this.s(t.mode) && !moding ? { label: modeLabel, domain: 'input_boolean', service: 'turn_on', entity: t.mode } : undefined;
+      const modeButton: Action | undefined = t.mode && this.s(t.mode) && !moding
+        ? { label: modeLabel, domain: 'input_boolean', service: 'turn_on', entity: t.mode, also: t.turn_on ? [{ domain: 'homeassistant', service: 'turn_on', entity: t.turn_on }] : [] }
+        : undefined;
       const modeLine = `${modeLabel} on`;
       if (!due) {
         out.push({ id: t.last_done, kind: 'task', severity: moding ? 'mind' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: done, extra: modeButton, active: moding });
@@ -649,7 +653,10 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     if (!a || !this.data || this.busy.has(`${item.id}|extra`)) return;
     this.busy.add(`${item.id}|extra`);
     this.update();
-    try { await this.data.callService(a.domain, a.service, { entity_id: a.entity }); }
+    try {
+      await this.data.callService(a.domain, a.service, { entity_id: a.entity });
+      for (const c of a.also ?? []) await this.data.callService(c.domain, c.service, { entity_id: c.entity });
+    }
     catch (err) { this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message: `${item.title}: ${(err as Error)?.message ?? 'could not run'}` }, bubbles: true, composed: true })); }
     this.busy.delete(`${item.id}|extra`);
     this.update();

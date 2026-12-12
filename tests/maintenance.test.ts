@@ -79,7 +79,7 @@ describe('a task with a mode (the coffee machine\'s maintenance mode)', () => {
   const setup = async (mode: 'on' | 'off') => {
     if (!customElements.get('flatwhite-maintenance-card')) customElements.define('flatwhite-maintenance-card', FlatwhiteMaintenanceCard);
     const card = document.createElement('flatwhite-maintenance-card') as any;
-    card.setConfig({ tasks: [{ name: 'Coffee machine', last_done: 'input_datetime.coffee', every_days: 7, mode: 'input_boolean.coffee_mode', turn_off: 'switch.coffee' }] });
+    card.setConfig({ tasks: [{ name: 'Coffee machine', last_done: 'input_datetime.coffee', every_days: 7, mode: 'input_boolean.coffee_mode', turn_on: 'switch.coffee', turn_off: 'switch.coffee' }] });
     document.body.append(card);
     const calls: unknown[][] = [];
     const e = (entity_id: string, state: string) => ({ entity_id, state, attributes: {} });
@@ -91,12 +91,12 @@ describe('a task with a mode (the coffee machine\'s maintenance mode)', () => {
     return { card, row, calls, shown };
   };
 
-  test('off: a Maintenance mode button sits before Done, and one tap turns the mode on', async () => {
+  test('off: a Maintenance mode button sits before Done, and one tap turns the mode and the machine on', async () => {
     const { card, row, calls, shown } = await setup('off');
     expect(shown()).toEqual(['Maintenance mode', 'Done']);
     row.querySelector<HTMLButtonElement>('.action.extra')!.click();
     await new Promise(r => setTimeout(r, 0));
-    expect(calls[0]).toEqual(['input_boolean', 'turn_on', { entity_id: 'input_boolean.coffee_mode' }]);
+    expect(calls).toEqual([['input_boolean', 'turn_on', { entity_id: 'input_boolean.coffee_mode' }], ['homeassistant', 'turn_on', { entity_id: 'switch.coffee' }]]);
     card.remove();
   });
 
