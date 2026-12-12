@@ -526,7 +526,7 @@ export class FlatwhiteTeslaCard extends HTMLElement {
     n.car.classList.toggle('photo', ownPicture);
     const img = n.car.querySelector('img');
     if (img && (ownPicture || !stellantis)) bindPhoto(img, ownPicture ? picture : photoUrl('car.webp'), n.carFallback);
-    else if (img) { img.dataset.photo = ''; img.hidden = true; img.removeAttribute('src'); img.style.removeProperty('aspect-ratio'); n.carFallback.hidden = false; }
+    else if (img) { img.dataset.photo = ''; delete img.dataset.photos; img.hidden = true; img.removeAttribute('src'); img.style.removeProperty('aspect-ratio'); n.carFallback.hidden = false; }
 
     n.car.classList.toggle('charging', isCharging);
     n.car.classList.toggle('asleep', !awake);

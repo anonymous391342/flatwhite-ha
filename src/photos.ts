@@ -94,8 +94,10 @@ export function bindPhoto(img: HTMLImageElement, url: string, fallback?: HTMLEle
 /** Show the first available photo, keeping the icon visible while candidates load. */
 export function bindFirstPhoto(img: HTMLImageElement, urls: string[], fallback?: HTMLElement) {
   const request = JSON.stringify(urls);
-  if (img.dataset.photo === request) return;
-  img.dataset.photo = request;
+  // Its own marker: bindPhoto writes the photo it settles on to data-photo, and if the list were kept there too
+  // every update would see a "new" list and blank the photo to load it again (the page jumped in Safari).
+  if (img.dataset.photos === request) return;
+  img.dataset.photos = request;
   img.hidden = true;
   if (fallback) fallback.hidden = false;
   img.removeAttribute('src');
@@ -104,7 +106,7 @@ export function bindFirstPhoto(img: HTMLImageElement, urls: string[], fallback?:
   void (async () => {
     for (const url of urls) {
       const exists = await hasPhoto(url);
-      if (img.dataset.photo !== request) return;
+      if (img.dataset.photos !== request) return;
       if (exists) {
         bindPhoto(img, url, fallback);
         return;
