@@ -43,6 +43,9 @@ export class ScrollAnchor {
   private anchorTop = 0;
   private lastOwn = -Infinity;
   private on = false;
+  /** The scroller whose own anchoring is switched off while this runs, and what it had before. */
+  private offOn?: HTMLElement;
+  private before = '';
   private readonly enabled: boolean;
 
   constructor(
@@ -59,6 +62,11 @@ export class ScrollAnchor {
     this.on = true;
     document.addEventListener('scroll', this.onScroll, { capture: true, passive: true });
     for (const t of ['click', 'keydown', 'touchend', 'pointerup'] as const) document.addEventListener(t, this.onOwn, { capture: true, passive: true });
+    // Off on the scroller itself: Safari ignored overflow-anchor: none on the cards and kept anchoring on their text.
+    const sc = this.scroller() as HTMLElement;
+    this.offOn = sc;
+    this.before = sc.style.getPropertyValue('overflow-anchor');
+    sc.style.setProperty('overflow-anchor', 'none');
     this.resize = new ResizeObserver(() => this.adjust());
     for (const e of this.items) this.resize.observe(e);
     this.measure();
@@ -71,6 +79,11 @@ export class ScrollAnchor {
     for (const t of ['click', 'keydown', 'touchend', 'pointerup'] as const) document.removeEventListener(t, this.onOwn, { capture: true });
     this.resize?.disconnect();
     this.resize = undefined;
+    if (this.offOn) {
+      if (this.before) this.offOn.style.setProperty('overflow-anchor', this.before);
+      else this.offOn.style.removeProperty('overflow-anchor');
+      this.offOn = undefined;
+    }
   }
 
   /** The elements that can move the page: the cards and what sits above them. */
