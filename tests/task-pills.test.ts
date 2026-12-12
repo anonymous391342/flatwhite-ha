@@ -1,0 +1,79 @@
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+
+GlobalRegistrator.register({ url: 'http://localhost/lovelace/0' });
+afterAll(() => GlobalRegistrator.unregister());
+afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
+
+await import('../src/index');
+
+const entity = (entity_id: string, state: string, attributes = {}) => ({ entity_id, state, attributes });
+/** The local date `days` ago at 09:00, as an input_datetime writes it. */
+const ago = (days: number) => {
+  const d = new Date(); d.setDate(d.getDate() - days);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 09:00:00`;
+};
+
+/** The home card with one weekly task, done `daysAgo` days ago; `pill` and a season as given. */
+function home(daysAgo: number, task: Record<string, unknown> = {}, season?: 'on' | 'off') {
+  const states: Record<string, any> = {
+    'input_datetime.toothbrush': entity('input_datetime.toothbrush', ago(daysAgo)),
+    'sun.sun': entity('sun.sun', 'above_horizon', { azimuth: 180, elevation: 10 }),
+  };
+  if (season) states['binary_sensor.season'] = entity('binary_sensor.season', season);
+  const hass: any = {
+    states, entities: {}, devices: {}, areas: {}, floors: {}, themes: { darkMode: false }, user: { is_admin: false },
+    config: { latitude: 53.16, longitude: 8.24 }, locale: { language: 'en-GB' },
+    connection: { connected: true }, callWS: async () => ({}), callService: async () => {},
+  };
+  const card = document.createElement('flatwhite-home-card') as any;
+  card.setConfig({ discover: false, maintenance: { tasks: [{ name: 'Toothbrush', last_done: 'input_datetime.toothbrush', every_days: 7, icon: 'mdi:toothbrush', pill: true, ...task }] } });
+  document.body.append(card);
+  card.hass = hass;
+  const pill = () => card.shadowRoot.querySelector('[data-key="task:Toothbrush"]') as HTMLElement | null;
+  return { card, hass, pill };
+}
+
+describe('Maintenance tasks as pills in Happening now', () => {
+  test('due today: a pill that says so', () => {
+    const { pill } = home(7);
+    expect(pill()).not.toBeNull();
+    expect(pill()!.textContent).toContain('Toothbrush');
+    expect(pill()!.textContent).toContain('Due today');
+    expect(pill()!.classList.contains('attention')).toBe(false);
+  });
+
+  test('overdue: the pill counts the days and asks for attention', () => {
+    const { pill } = home(10);
+    expect(pill()!.textContent).toContain('Overdue 3 days');
+    expect(pill()!.classList.contains('attention')).toBe(true);
+  });
+
+  test('one day overdue says "day", not "days"', () => {
+    const { pill } = home(8);
+    expect(pill()!.textContent).toContain('Overdue 1 day');
+  });
+
+  test('not due yet: no pill', () => {
+    expect(home(3).pill()).toBeNull();
+  });
+
+  test('without pill: true, a due task stays on the maintenance card only', () => {
+    expect(home(10, { pill: false }).pill()).toBeNull();
+  });
+
+  test('a seasonal task shows its pill only while its season is on', () => {
+    expect(home(10, { season: 'binary_sensor.season' }, 'off').pill()).toBeNull();
+    expect(home(10, { season: 'binary_sensor.season' }, 'on').pill()).not.toBeNull();
+  });
+
+  test('done: the pill goes once the date moves on', () => {
+    const { card, hass, pill } = home(10);
+    expect(pill()).not.toBeNull();
+    hass.states = { ...hass.states, 'input_datetime.toothbrush': entity('input_datetime.toothbrush', ago(0)) };
+    card.hass = { ...hass };
+    // A leaving pill fades out first; it no longer carries its key.
+    expect(pill()).toBeNull();
+  });
+});
