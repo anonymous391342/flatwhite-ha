@@ -8,6 +8,8 @@ afterEach(() => { document.body.replaceChildren(); localStorage.clear(); });
 // Registered here: src/index defines the cards only the first time it loads, and another test file may have loaded it.
 const { FlatwhiteHomeCard } = await import('../src/home');
 if (!customElements.get('flatwhite-home-card')) customElements.define('flatwhite-home-card', FlatwhiteHomeCard);
+const { FlatwhiteCoffeeCard } = await import('../src/coffee');
+if (!customElements.get('flatwhite-coffee-card')) customElements.define('flatwhite-coffee-card', FlatwhiteCoffeeCard);
 
 const entity = (entity_id: string, state: string, attributes = {}) => ({ entity_id, state, attributes });
 /** The local date `days` ago at 09:00, as an input_datetime writes it. */
