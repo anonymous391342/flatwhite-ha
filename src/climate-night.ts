@@ -1,4 +1,13 @@
-import { el, connected, type Hass } from './types';
+import { el, setText, connected, type Hass } from './types';
+
+/** Rebuilds a chart's markup only when it differs from what was drawn last: replacing the SVG with the same one on
+ *  every update made Safari move the page and redrew for nothing. */
+const drawn = new WeakMap<Element, string>();
+function setMarkup(e: Element, markup: string) {
+  if (drawn.get(e) === markup) return;
+  drawn.set(e, markup);
+  e.innerHTML = markup;
+}
 import { FlatwhiteClimateCard, co2Level, type ClimateConfig, type ClimateRoom } from './climate-card';
 import { HistoryCache, validateClimateConfig, mountFrame, applyTheme, type Frame, type Point } from './climate-data';
 import { sparkline } from './climate-airing';
@@ -150,7 +159,7 @@ export class FlatwhiteClimateNightCard extends HTMLElement {
     const h = this.data;
     const online = connected(h);
     applyTheme(this.frame, h, this.getAttribute('appearance'), this.config.style === 'glass');
-    this.frame.title.textContent = this.config.name || 'Night report';
+    setText(this.frame.title, this.config.name || 'Night report');
 
     this.history.refresh(
       h,
@@ -160,34 +169,34 @@ export class FlatwhiteClimateNightCard extends HTMLElement {
 
     const range = lastNight(Date.now());
     const locale = h?.locale?.language || navigator.language;
-    this.night!.textContent = `Night of ${new Date(range.start).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}`;
+    setText(this.night!, `Night of ${new Date(range.start).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}`);
 
     for (const { room, dot, value, unit, caption, verdict, spark } of this.rows) {
       if (!room.co2) {
         dot.dataset.state = 'none';
-        value.textContent = '—';
-        unit.textContent = '';
-        verdict.textContent = 'No CO2 sensor in this room';
-        caption.textContent = '';
-        spark.innerHTML = '';
+        setText(value, '—');
+        setText(unit, '');
+        setText(verdict, 'No CO2 sensor in this room');
+        setText(caption, '');
+        setMarkup(spark, '');
         continue;
       }
       const stats = online ? nightStats(this.history.get(room.co2), range) : undefined;
       if (!stats) {
         dot.dataset.state = 'none';
-        value.textContent = '—';
-        unit.textContent = '';
-        verdict.textContent = 'No data for last night';
-        caption.textContent = '';
-        spark.innerHTML = '';
+        setText(value, '—');
+        setText(unit, '');
+        setText(verdict, 'No data for last night');
+        setText(caption, '');
+        setMarkup(spark, '');
         continue;
       }
       dot.dataset.state = co2Level(stats.peak);
-      value.textContent = String(Math.round(stats.peak));
-      unit.textContent = 'ppm peak';
-      verdict.textContent = `${Math.round(stats.minutesOver)} min over ${TARGET} ppm`;
-      caption.textContent = `Peak at ${clock(stats.peakAt)} · average ${Math.round(stats.mean)} ppm`;
-      spark.innerHTML = sparkline(stats.series);
+      setText(value, String(Math.round(stats.peak)));
+      setText(unit, 'ppm peak');
+      setText(verdict, `${Math.round(stats.minutesOver)} min over ${TARGET} ppm`);
+      setText(caption, `Peak at ${clock(stats.peakAt)} · average ${Math.round(stats.mean)} ppm`);
+      setMarkup(spark, sparkline(stats.series));
     }
   }
 }

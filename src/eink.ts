@@ -1,4 +1,4 @@
-import { el, icon, button, connected, emitError, type Hass, type Entity } from './types';
+import { el, setText, icon, button, connected, emitError, type Hass, type Entity } from './types';
 import css from './eink.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 
@@ -244,7 +244,7 @@ export class FlatwhiteEinkCard extends HTMLElement {
   }
 
   private setError(message: string) {
-    this.nodes.error.textContent = message;
+    setText(this.nodes.error, message);
     this.nodes.error.hidden = !message;
   }
 
@@ -267,12 +267,12 @@ export class FlatwhiteEinkCard extends HTMLElement {
     const updatedText = updatedDate && !Number.isNaN(updatedDate.getTime()) ? `Updated ${ago(updatedDate)}` : '';
     const playlist = media?.attributes.media_playlist as string | undefined;
 
-    n.name.textContent = this.config.name || 'E-ink canvas';
-    n.status.textContent = !live ? 'Home Assistant is disconnected'
+    setText(n.name, this.config.name || 'E-ink canvas');
+    setText(n.status, !live ? 'Home Assistant is disconnected'
       : !available ? 'Unavailable'
       : asleep ? 'Sleeping'
-      : 'Showing a photo';
-    n.detail.textContent = [playlist ? `From ${playlist}` : '', available ? updatedText : ''].filter(Boolean).join(' · ');
+      : 'Showing a photo');
+    setText(n.detail, [playlist ? `From ${playlist}` : '', available ? updatedText : ''].filter(Boolean).join(' · '));
     n.detail.hidden = !n.detail.textContent;
 
     const picture = available ? (media?.attributes.entity_picture as string | undefined) : undefined;

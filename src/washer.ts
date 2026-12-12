@@ -1,4 +1,4 @@
-import { el, icon, button, connected, loadPrefs, savePrefs, type Hass, type Entity } from './types';
+import { el, setText, icon, button, connected, loadPrefs, savePrefs, type Hass, type Entity } from './types';
 import { SWITCH_CSS } from './appliance-switch';
 import css from './washer.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
@@ -270,14 +270,14 @@ export class FlatwhiteWasherCard extends HTMLElement {
     this.active = running || s.op === 'finished';
     const unavailable = !live || s.op === 'unavailable';
 
-    n.name.textContent = this.prefs.name || this.config.name || 'Washing machine';
+    setText(n.name, this.prefs.name || this.config.name || 'Washing machine');
     const maker = [this.prefs.maker || this.config.maker, this.prefs.model || this.config.model].filter(Boolean).join(' ');
-    n.maker.textContent = maker;
+    setText(n.maker, maker);
     n.maker.hidden = !maker;
     n.card.dataset.state = s.op;
 
     const label = unavailable ? 'Unavailable' : STATE[s.op] ?? titleCase(s.op);
-    n.status.textContent = [label, running && s.program ? titleCase(s.program) : ''].filter(Boolean).join(' · ');
+    setText(n.status, [label, running && s.program ? titleCase(s.program) : ''].filter(Boolean).join(' · '));
 
     const minutes = s.finish
       ? Math.max(0, Math.round((s.finish.getTime() - Date.now()) / 60000))
@@ -292,19 +292,19 @@ export class FlatwhiteWasherCard extends HTMLElement {
       parts.push(`${left} left${at}`);
     } else if (s.op === 'finished') parts.push('Ready to unload');
     else if (s.problem) parts.push('Check the machine');
-    n.detail.textContent = parts.join(' · ');
+    setText(n.detail, parts.join(' · '));
     n.detail.hidden = !parts.length;
 
     const pct = Number.isNaN(s.progress) ? 0 : s.progress;
     n.ring.style.setProperty('--p', String(pct));
     n.ring.classList.toggle('show-percent', running && !Number.isNaN(s.progress));
-    n.percent.textContent = `${Math.round(pct)}%`;
+    setText(n.percent, `${Math.round(pct)}%`);
     n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : label);
     n.ring.hidden = !running && s.op !== 'finished';
     n.product.style.zoom = String(this.imageScale);
 
     const chip = s.problem ? 'Check the machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';
-    n.chip.textContent = chip;
+    setText(n.chip, chip);
     n.chip.hidden = !chip;
     n.chip.classList.toggle('warn', s.problem);
 
@@ -312,7 +312,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
       const level = levelOf(num(this.data.states[`sensor.${p}_${d.level}`]?.state));
       const text = this.prefs[d.key] || d.fallback;
       d.dot.dataset.level = level;
-      d.text.textContent = text;
+      setText(d.text, text);
       d.item.title = `${text}: ${LEVEL_TEXT[level]}`;
     }
   }

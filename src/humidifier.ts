@@ -1,5 +1,5 @@
 import { photo as photoUrl, bindPhoto } from './photos';
-import { el, button, connected, loadPrefs, savePrefs, setAttr, setChildren, type Hass } from './types';
+import { el, setText, button, connected, loadPrefs, savePrefs, setAttr, setChildren, type Hass } from './types';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import humidifier from './humidifier.css' with { type: 'text' };
@@ -420,9 +420,9 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
       : h?.themes?.darkMode ?? matchMedia('(prefers-color-scheme:dark)').matches;
 
     this.nodes.card.className = `humidifier ${dark ? 'dark' : 'light'} ${this.cardStyle === 'glass' ? 'glass' : 'signature'}`;
-    this.nodes.title.textContent = this.config.name || 'Humidifier';
+    setText(this.nodes.title, this.config.name || 'Humidifier');
     // With the switch the room is on it, so the maker line drops it.
-    this.nodes.maker.textContent = this.config.location && !this.rooms.length ? `Philips · ${this.config.location}` : 'Philips';
+    setText(this.nodes.maker, this.config.location && !this.rooms.length ? `Philips · ${this.config.location}` : 'Philips');
     this.renderRooms();
 
     const photo = this.nodes.photo as HTMLImageElement;
@@ -468,8 +468,8 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     else if (refill) detail = 'Fill the water tank to continue';
     else if (held && !on && !filter) detail = 'Paused while the laundry dries';
     else if (eta !== undefined) detail = `About ${Math.max(1, Math.round(eta))} min to ${target}%`;
-    this.nodes.status.textContent = status;
-    this.nodes.detail.textContent = detail;
+    setText(this.nodes.status, status);
+    setText(this.nodes.detail, detail);
 
     // Filter drying: the device stops by itself when the room is dry, so count down from 4:45 instead of showing the humidity.
     // The run started when Quick Dry switched on, so its last_changed time is the reference.
@@ -478,11 +478,11 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
       // The device runs Quick Dry for 4 h 45 min (firmware), so the countdown starts there.
       const left = Number.isFinite(since) ? Math.max(0, Math.ceil((DRY_SECONDS * 1_000 - (now - since)) / 1_000)) : DRY_SECONDS;
       const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = left % 60;
-      this.nodes.value.textContent = left > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : 'Overtime';
-      this.nodes.unit.textContent = '';
+      setText(this.nodes.value, left > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : 'Overtime');
+      setText(this.nodes.unit, '');
     } else {
-      this.nodes.value.textContent = Number.isFinite(current) ? String(current) : '—';
-      this.nodes.unit.textContent = Number.isFinite(current) ? '%' : '';
+      setText(this.nodes.value, Number.isFinite(current) ? String(current) : '—');
+      setText(this.nodes.unit, Number.isFinite(current) ? '%' : '');
     }
     // In hold mode and in Manual the target is hidden, so the caption is empty.
     this.nodes.caption.textContent =
@@ -511,7 +511,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     // With a target: the cruise control item (selected) and the speed the automation has set.
     this.nodes.automatic.style.display = hasTarget ? '' : 'none';
     // Automatic always reads Automatic; Laundry Mode, Filter drying and Manual show their own state.
-    this.nodes.automatic.textContent = !hasTarget
+    setText(this.nodes.automatic, !hasTarget
       ? 'Automatic'
       : manual
         ? 'Manual'
@@ -519,13 +519,13 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
           ? 'Filter drying'
           : held
             ? 'Laundry mode'
-            : 'Automatic';
+            : 'Automatic');
     this.nodes.automatic.setAttribute('aria-disabled', String(busy));
     this.nodes.automatic.setAttribute('aria-pressed', String(held || filter || manual));
     // The speed buttons show without a target, and with a target only in Manual.
     // With no water (and not drying, where the tank is expected to be empty) the speed row says so instead of offering speeds.
     this.nodes.autoSpeed.style.display = (hasTarget && !manual) || noWater ? '' : 'none';
-    this.nodes.autoSpeed.textContent = noWater ? 'No water' : SPEED_LABELS[speed] ?? 'On';
+    setText(this.nodes.autoSpeed, noWater ? 'No water' : SPEED_LABELS[speed] ?? 'On');
     for (const b of this.speeds) b.style.display = (hasTarget && !manual) || noWater ? 'none' : '';
 
     const waterState = !this.waterKnown ? 'Unavailable' : low.length ? 'Refill needed' : 'OK';
@@ -533,7 +533,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     // Hidden while drying, but it keeps its space so the card does not change size.
     this.nodes.waterIndicator.style.visibility = filter ? 'hidden' : '';
 
-    this.nodes.error.textContent = this.error;
+    setText(this.nodes.error, this.error);
     this.nodes.error.hidden = !this.error;
 
     // Re-render every second while drying so the seconds count, and every 30 s while running so the minutes-to-target estimate stays current.
