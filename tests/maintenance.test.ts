@@ -190,3 +190,47 @@ describe('tasks in order of due date, and a paused countdown', () => {
     card.remove();
   });
 });
+
+describe('a task due on a date an entity gives (a bin pickup from Waste Collection Schedule)', () => {
+  const { entityDate } = await import('../src/maintenance');
+  const p = (n: number) => String(n).padStart(2, '0');
+  const inDays = (n: number) => { const t = new Date(); const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); return { iso: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, de: `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}` }; };
+  const setup = (sensor: { state: string; attributes?: Record<string, unknown> }) => {
+    if (!customElements.get('flatwhite-maintenance-card')) customElements.define('flatwhite-maintenance-card', FlatwhiteMaintenanceCard);
+    const card = document.createElement('flatwhite-maintenance-card') as any;
+    card.setConfig({ tasks: [{ name: 'General waste', next: 'sensor.bin', attention_days: 2, next_label: 'Pickup' }] });
+    document.body.append(card);
+    card.hass = { states: { 'sensor.bin': { entity_id: 'sensor.bin', attributes: {}, ...sensor } }, entities: {}, devices: {}, areas: {}, callService: async () => {}, callWS: async () => [], locale: { language: 'en-GB' } };
+    const row = card.shadowRoot.querySelector('[data-id="sensor.bin"]');
+    return { row, section: row?.closest('section')?.className as string, sub: row?.querySelector('.item-sub')?.textContent as string, card };
+  };
+  const bin = (days: number) => { const d = inDays(days); return { state: `on ${d.de}`, attributes: { [d.iso]: 'Restabfall' } }; };
+
+  test('reads the date from the attributes, or from the state', () => {
+    const d = inDays(3);
+    expect(entityDate({ state: 'x', attributes: { [d.iso]: 'Bio', '2099-01-01': 'Bio' } })?.getDate()).toBe(Number(d.iso.slice(8)));
+    expect(entityDate({ state: `on Sat, ${d.de}` })?.getDate()).toBe(Number(d.iso.slice(8)));
+    expect(entityDate({ state: 'unknown' })).toBeUndefined();
+  });
+
+  test('two days before and on the day itself, it needs attention', () => {
+    for (const n of [2, 1, 0]) {
+      const { section, card } = setup(bin(n));
+      expect(section).toContain('urgent');
+      card.remove();
+    }
+    const { sub, card } = setup(bin(1));
+    expect(sub).toContain('Pickup tomorrow');
+    card.remove();
+  });
+
+  test('three days before it is coming up, further out all good', () => {
+    let s = setup(bin(3)); expect(s.section).toContain('soon'); s.card.remove();
+    s = setup(bin(6)); expect(s.section).toContain('fine'); s.card.remove();
+  });
+
+  test('nothing to tap, and once the day has passed it is gone', () => {
+    let s = setup(bin(0)); expect(s.row?.querySelector('button')).toBeNull(); s.card.remove();
+    s = setup(bin(-1)); expect(s.row).toBeNull(); s.card.remove();
+  });
+});

@@ -50,8 +50,18 @@ export interface MaintenanceConfig {
 /** A task you set: due `every_days` after the day it was last done (a date helper), however late it was done. */
 export interface MaintenanceTask {
   name: string;
-  /** input_datetime with a date (and a time), set to now by the card's Done button. */
-  last_done: string;
+  /** input_datetime with a date (and a time), set to now by the card's Done button. Not needed with `next`. */
+  last_done?: string;
+  /**
+   * Due on the date an entity gives instead of every N days, e.g. a Waste Collection Schedule sensor with a bin's next
+   * pickup. No Done: it needs attention from `attention_days` before the date until the day is over, then the entity
+   * moves on to its next date.
+   */
+  next?: string;
+  /** With `next`: days before the date that it needs attention (2: from two days before). Default 0. */
+  attention_days?: number;
+  /** With `next`: the word before the date, e.g. "Pickup" for "Pickup Saturday". Default "Due". */
+  next_label?: string;
   /** Days from the day it was done to the day it is due again. Default 7. */
   every_days?: number;
   icon?: string;
@@ -119,6 +129,19 @@ export function taskDue(lastDone: string | undefined, everyDays: number, now = n
   const due = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + everyDays);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return { due, days: Math.round((due.getTime() - today.getTime()) / 86400000) };
+}
+
+/**
+ * The date an entity gives, as a local day: the earliest date among its attributes' keys (how Waste Collection
+ * Schedule lists its pickups), else a date in its state ("2026-12-19", or "on Sat, 19.12.2026"). Undefined without one.
+ */
+export function entityDate(e: { state: string; attributes?: Record<string, unknown> } | undefined): Date | undefined {
+  if (!e) return undefined;
+  const keys = Object.keys(e.attributes ?? {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+  const iso = /(\d{4})-(\d{2})-(\d{2})/.exec(keys[0] ?? e.state);
+  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  const de = /(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(e.state);
+  return de ? new Date(Number(de[3]), Number(de[2]) - 1, Number(de[1])) : undefined;
 }
 
 /** Keep in mind (mind): due, but only worth doing when the season says so. */
@@ -419,6 +442,28 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     return best;
   }
 
+  /**
+   * A task due on the date an entity gives (a bin's next pickup): under Needs attention from `attention_days` before it
+   * until the day is over, Coming up the day(s) before that. There is nothing to tap; once the day has passed it is
+   * left out until the entity has its next date.
+   */
+  private dateTask(t: MaintenanceTask): Item | undefined {
+    const e = this.s(t.next!);
+    const date = entityDate(e);
+    const icon = t.icon ?? 'mdi:trash-can-outline';
+    const word = t.next_label ?? 'Due';
+    if (!date) return { id: t.next!, kind: 'task', severity: 'ok', icon, title: t.name, device: t.device ?? '', detail: e ? 'No date yet' : 'Unavailable' };
+    const now = new Date();
+    const d = Math.round((date.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
+    if (d < 0) return undefined;
+    const att = t.attention_days ?? 0;
+    const severity: Severity = d <= att ? 'urgent' : d <= att + (t.soon_days ?? 1) ? 'soon' : 'ok';
+    const locale = this.data?.locale?.language || undefined;
+    const weekday = date.toLocaleDateString(locale, { weekday: 'long' });
+    const when = d === 0 ? 'today' : d === 1 ? 'tomorrow' : d < 7 ? weekday : d === 7 ? `next ${weekday}` : `in ${d} days`;
+    return { id: t.next!, kind: 'task', severity, icon, title: t.name, device: t.device ?? '', detail: `${word} ${when}`, valueText: `${d} d`, due: d };
+  }
+
   private items(): Item[] {
     const c = this.config;
     const urgentAt = c.urgent_at ?? 10, soonAt = c.soon_at ?? 25;
@@ -542,10 +587,13 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       }
     }
 
-    // Your own tasks: due so many days after the day they were last done.
+    // Your own tasks: due so many days after the day they were last done, or on the date an entity gives.
     for (const t of c.tasks ?? []) {
-      const e = this.s(t.last_done);
-      if (!e || !t.name) continue;
+      if (!t.name) continue;
+      if (t.next) { const item = this.dateTask(t); if (item) out.push(item); continue; }
+      const last = t.last_done;
+      const e = last ? this.s(last) : undefined;
+      if (!last || !e) continue;
       const every = t.every_days ?? 7;
       // Paused: the countdown stands where it was when the pause began (or at the day it was done, if done since).
       const pausing = !!t.paused && this.s(t.paused)?.state === 'on';
@@ -558,7 +606,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         ...(t.mode ? [{ domain: 'input_boolean', service: 'turn_off', entity: t.mode }] : []),
         ...(t.turn_off ? [{ domain: 'homeassistant', service: 'turn_off', entity: t.turn_off }] : []),
       ];
-      const done: Action = { label: t.done_label ?? 'Done', domain: 'input_datetime', service: 'set_datetime', entity: t.last_done, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }), also };
+      const done: Action = { label: t.done_label ?? 'Done', domain: 'input_datetime', service: 'set_datetime', entity: last, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }), also };
       // The mode: its button sits before Done while it is off; while it is on the row waits under Keep in mind, buttons showing.
       const modeLabel = t.mode_label ?? 'Maintenance mode';
       const moding = !!t.mode && this.s(t.mode)?.state === 'on';
@@ -569,7 +617,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       // A task done in a mode can only be finished in it: Done shows once the mode is on, the mode button before that.
       const finish = t.mode && !moding ? undefined : done;
       if (!due) {
-        out.push({ id: t.last_done, kind: 'task', severity: moding ? 'urgent' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: finish, extra: modeButton, active: moding });
+        out.push({ id: last, kind: 'task', severity: moding ? 'urgent' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: finish, extra: modeButton, active: moding });
         continue;
       }
       const d = due.days;
@@ -606,7 +654,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         icon_ = raining ? (t.rain_icon ?? 'mdi:weather-rainy') : (t.off_icon ?? icon_);
       }
       out.push({
-        id: t.last_done, kind: 'task', severity, icon: icon_, title: t.name,
+        id: last, kind: 'task', severity, icon: icon_, title: t.name,
         device: t.device ?? `Every ${every === 7 ? 'week' : every === 1 ? 'day' : `${every} days`}`, detail,
         // How much of the interval is left, as a bar: full the day it was done, empty the day it is due.
         // Once due the bar is gone: the line says it, and the words get the room.
