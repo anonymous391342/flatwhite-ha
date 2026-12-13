@@ -4,7 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 GlobalRegistrator.register({ url: 'http://localhost/' });
 afterAll(() => GlobalRegistrator.unregister());
 
-const { taskDue, FlatwhiteMaintenanceCard } = await import('../src/maintenance');
+const { taskDue, entityDate, FlatwhiteMaintenanceCard } = await import('../src/maintenance');
 
 // A local date and time (the tests' clock runs in its own time zone; taskDue reads the helper's date as local).
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h);
@@ -192,7 +192,6 @@ describe('tasks in order of due date, and a paused countdown', () => {
 });
 
 describe('a task due on a date an entity gives (a bin pickup from Waste Collection Schedule)', () => {
-  const { entityDate } = await import('../src/maintenance');
   const p = (n: number) => String(n).padStart(2, '0');
   const inDays = (n: number) => { const t = new Date(); const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + n); return { iso: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, de: `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}` }; };
   const setup = (sensor: { state: string; attributes?: Record<string, unknown> }) => {
