@@ -492,10 +492,12 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
     const average = levels.length ? Math.round(levels.reduce((a, b) => a + b, 0) / levels.length) : 0;
     const total = states.length;
     const held = states.filter((x) => x.s.online && this.holdOf(x.l.entity)).length;
-    setText(this.nodes.status, !room ? 'No lights' : !online ? 'Unavailable' : !on.length ? 'All off' : on.length === total ? (total === 1 ? 'On' : 'All on') : `${on.length} of ${total} on`);
+    // Home Assistant is connected but reaches none of the room's lights: they are offline (often switched off at the wall).
+    const offline = !online && connected(this.data);
+    setText(this.nodes.status, !room ? 'No lights' : !online ? (offline ? 'Offline' : 'Unavailable') : !on.length ? 'All off' : on.length === total ? (total === 1 ? 'On' : 'All on') : `${on.length} of ${total} on`);
     setText(
       this.nodes.detail,
-      !room ? '' : !online ? 'Check the Home Assistant connection' : on.length ? `${average}% brightness · ${on.map((x) => this.name(x.l, room)).slice(0, 2).join(', ')}${on.length > 2 ? ` +${on.length - 2}` : ''}` : `${total} ${total === 1 ? 'light' : 'lights'} in ${room.name}${held ? ` · ${held} held` : ''}`,
+      !room ? '' : !online ? (offline ? 'Check that the lights have power' : 'Check the Home Assistant connection') : on.length ? `${average}% brightness · ${on.map((x) => this.name(x.l, room)).slice(0, 2).join(', ')}${on.length > 2 ? ` +${on.length - 2}` : ''}` : `${total} ${total === 1 ? 'light' : 'lights'} in ${room.name}${held ? ` · ${held} held` : ''}`,
     );
 
     const power = this.nodes.power as HTMLButtonElement;
@@ -535,9 +537,9 @@ export class FlatwhiteRoomLightsCard extends HTMLElement {
         setAttr(row.track, 'aria-label', `${name}: ${s.on ? 'on' : 'off'}`);
         setAttr(row.track, 'aria-pressed', String(s.on));
         this.paintLevel(row, pct);
-        for (const v of row.value) setText(v, !s.online ? 'Unavailable' : s.on ? 'On' : 'Off');
+        for (const v of row.value) setText(v, s.on ? 'On' : 'Off');
       }
-      if (!s.online) for (const v of row.value) setText(v, 'Unavailable');
+      if (!s.online) for (const v of row.value) setText(v, connected(this.data) ? 'Offline' : 'Unavailable');
 
       // The lock shows on every light the card can hold: it keeps the light on or off against the automations.
       const lockable = s.online && this.canKeepOff(l.entity);

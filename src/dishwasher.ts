@@ -408,7 +408,8 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const salt = num(this.data?.states[`sensor.${p}_salt_level`]?.state);
     const rinse = Number.isFinite(stored) ? stored : running ? NaN : live;
     // Salt: the sensor reports 3 when the salt is full, so 3 is green and any other value is yellow.
-    const levels: Record<string, string> = { rinse: levelOf(rinse), salt: salt === 3 ? 'ok' : 'low' };
+    // No salt reading (the machine is offline): a grey dot, not a yellow one.
+    const levels: Record<string, string> = { rinse: levelOf(rinse), salt: !Number.isFinite(salt) ? 'unknown' : salt === 3 ? 'ok' : 'low' };
     for (const c of this.consumableNodes) c.dot.dataset.level = levels[c.key];
   }
 
@@ -427,7 +428,9 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     n.maker.hidden = !maker;
     n.card.dataset.state = s.op;
     setText(n.status, [
-      running && s.phase ? titleCase(s.phase) : STATE[s.op] ?? (s.op === 'unavailable' ? 'Unavailable' : s.op),
+      // Without Home Assistant the state is stale; with it, an unavailable machine is offline (Home Connect
+      // dishwashers drop off Wi-Fi when switched off).
+      !live ? 'Unavailable' : running && s.phase ? titleCase(s.phase) : STATE[s.op] ?? (s.op === 'unavailable' ? 'Offline' : s.op),
       running && s.active ? programName(s.active) : '',
       running && s.intensiveZone ? 'Intensive zone' : '',
     ].filter(Boolean).join(' · '));

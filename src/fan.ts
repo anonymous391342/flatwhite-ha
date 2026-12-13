@@ -480,8 +480,10 @@ export class FlatwhiteFanCard extends HTMLElement {
 
     const mode = MODE_LABELS[s.mode] ?? (s.mode ? s.mode.replace(/^./, (c) => c.toUpperCase()) : '');
     const swing = s.horizontal && s.vertical ? 'swinging all round' : s.horizontal ? 'swinging side to side' : s.vertical ? 'tilting up and down' : '';
+    // Home Assistant is connected but cannot reach the fan: it is offline, not a connection problem.
+    const offline = !s.online && connected(this.data);
     const status = !s.online
-      ? 'Unavailable'
+      ? offline ? 'Offline' : 'Unavailable'
       : !s.on
         ? 'Off'
         : s.mode === 'natural'
@@ -494,7 +496,7 @@ export class FlatwhiteFanCard extends HTMLElement {
                 ? 'Turbo'
                 : 'Steady breeze';
     const detail = !s.online
-      ? 'Check the Home Assistant connection'
+      ? offline ? 'Check its power and Wi-Fi connection' : 'Check the Home Assistant connection'
       : !s.on
         ? 'Standby'
         : [mode, Number.isFinite(s.speed) ? `speed ${s.speed} of ${s.speeds}` : '', swing].filter(Boolean).join(' · ');
@@ -511,7 +513,7 @@ export class FlatwhiteFanCard extends HTMLElement {
     const lit = s.on && Number.isFinite(s.speed) ? s.speed : 0;
     for (const [i, pip] of [...this.nodes.pips.children].entries()) (pip as HTMLElement).classList.toggle('lit', i < lit);
     this.nodes.pips.classList.toggle('idle', !s.on);
-    setAttr(this.nodes.pips, 'aria-label', lit ? `Speed ${lit} of ${s.speeds}` : 'Fan off');
+    setAttr(this.nodes.pips, 'aria-label', !s.online ? (offline ? 'Fan offline' : 'Fan unavailable') : lit ? `Speed ${lit} of ${s.speeds}` : 'Fan off');
 
     // The automation's countdown first (it runs the fan for a set time), else the fan's own off timer.
     setText(this.nodes.extras, !s.on ? '' : s.autoOff !== undefined ? `Turns off in ${duration(s.autoOff)}` : s.timer > 0 ? `Turns off in ${duration(s.timer)}` : '');

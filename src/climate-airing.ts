@@ -1,5 +1,5 @@
 import { el, setText, setMarkup, connected, type Hass } from './types';
-import { layoutButtons } from './climate-data';
+import { layoutButtons, meterOffline, offlineTag, showOffline, OFFLINE_CSS } from './climate-data';
 import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate-card';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
@@ -88,6 +88,7 @@ export function sparkline(points: Point[]): string {
 interface RoomNodes {
   room: ClimateRoom;
   block: HTMLElement;
+  tag: HTMLElement;
   dot: HTMLElement;
   meta: HTMLElement;
   value: HTMLElement;
@@ -163,7 +164,7 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
   private ensureDOM() {
     if (this.nodes.card) return;
     const style = el('style');
-    style.textContent = css + glass + airing;
+    style.textContent = css + glass + airing + OFFLINE_CSS;
     this.root.append(style);
     const card = el('ha-card' as any, 'climate') as HTMLElement;
     this.nodes.card = card;
@@ -188,6 +189,8 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
       const dot = el('span', 'dot');
       dot.setAttribute('aria-hidden', 'true');
       const name = el('span', 'airing-name', room.name);
+      const tag = offlineTag(room);
+      name.append(tag);
       const meta = el('span', 'airing-meta', '');
       top.append(dot, name, meta);
       const value = el('div', 'airing-value', '—');
@@ -195,7 +198,7 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
       const spark = el('div', 'airing-spark');
       block.append(top, value, caption, spark);
       this.nodes.list.append(block);
-      return { room, block, dot, meta, value, caption, spark };
+      return { room, block, tag, dot, meta, value, caption, spark };
     });
   }
 
@@ -244,7 +247,8 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
     const read = (id?: string) => (id && online ? num(h?.states[id]?.state) : NaN);
     const now = Date.now();
 
-    for (const { room, block, dot, meta, value, caption, spark } of this.rooms) {
+    for (const { room, tag, dot, meta, value, caption, spark } of this.rooms) {
+      showOffline(tag, meterOffline(h, room));
       if (!room.co2) {
         dot.dataset.state = 'none';
         setText(meta, '');

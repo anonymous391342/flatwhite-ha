@@ -31,7 +31,7 @@ const MODES: { value: string; label: string; glyph: string }[] = [
 
 const STATUS: Record<string, string> = {
   docked: 'Docked', cleaning: 'Cleaning', paused: 'Paused', returning: 'Heading home',
-  idle: 'Idle', error: 'Needs attention', unavailable: 'Unavailable',
+  idle: 'Idle', error: 'Needs attention', unavailable: 'Offline',
 };
 
 /** The integration exposes rooms as a Python-repr string; turn it into data without eval. */
@@ -346,10 +346,13 @@ export class FlatwhiteVacuumCard extends HTMLElement {
     const current = this.e('sensor', 'current_room')?.state ?? '';
     const running = state === 'cleaning' || state === 'returning';
     const paused = state === 'paused';
+    const live = connected(this.data);
+    const offline = state === 'unavailable';
 
     setText(n.name, this.config.name || 'Robot vacuum');
     const where = state === 'cleaning' && current && current !== 'unknown' ? ` · ${current}` : '';
-    setText(n.status, (STATUS[state] ?? readable(state)) + where);
+    // Without Home Assistant the state is stale; with it, an unavailable vacuum is offline (STATUS).
+    setText(n.status, !live ? 'Unavailable' : (STATUS[state] ?? readable(state)) + where);
     setText(n.battery, Number.isFinite(battery) ? `${Math.round(battery)}%${charging ? ' ⚡' : ''}` : '');
     n.battery.hidden = !Number.isFinite(battery);
 
@@ -382,7 +385,7 @@ export class FlatwhiteVacuumCard extends HTMLElement {
       b.hidden = !options.includes(value);
       b.classList.toggle('selected', mode === value);
       b.setAttribute('aria-checked', String(mode === value));
-      b.disabled = running || this.busy || !connected(this.data);
+      b.disabled = running || this.busy || !live || offline;
     }
 
     const sweeps = mode !== 'mopping';
@@ -401,7 +404,7 @@ export class FlatwhiteVacuumCard extends HTMLElement {
       [...bars.children].forEach((bar, k) => bar.classList.toggle('on', k <= i));
       const next = opts.length ? opts[(i + 1) % opts.length] : '';
       b.setAttribute('aria-label', `${st.label}: ${value}. Change to ${st.names[next] ?? next.replace(/_/g, ' ')}`);
-      b.disabled = this.busy || !connected(this.data) || ent?.state === 'unavailable';
+      b.disabled = this.busy || !live || offline || ent?.state === 'unavailable';
     }
     n.settings.hidden = [...this.settingButtons.values()].every((b) => b.hidden);
 
@@ -410,8 +413,8 @@ export class FlatwhiteVacuumCard extends HTMLElement {
       ? `Clean ${this.selected.size} room${this.selected.size > 1 ? 's' : ''}` : 'Clean all';
     const glyph = state === 'cleaning' ? 'mdi:pause' : 'mdi:play';
     setChildren(primary, `${glyph} ${label}`, () => [icon(glyph), el('span', '', label)]);
-    primary.disabled = this.busy || !connected(this.data) || state === 'unavailable' || state === 'returning';
-    (n.dock as HTMLButtonElement).disabled = this.busy || !connected(this.data) || state === 'docked' || state === 'returning';
+    primary.disabled = this.busy || !live || offline || state === 'returning';
+    (n.dock as HTMLButtonElement).disabled = this.busy || !live || offline || state === 'docked' || state === 'returning';
 
     // What the robot itself reports (water tank dry, bin full …): a chip with an icon under the status, not an error line.
     const report = this.e('sensor', 'error')?.state.trim();

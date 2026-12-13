@@ -1,6 +1,6 @@
 import { el, setText, connected, type Hass } from './types';
 import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate-card';
-import { absHumidity, absFromDewPoint, dewPoint, num, validateClimateConfig, mountFrame, applyTheme, type Frame } from './climate-data';
+import { absHumidity, absFromDewPoint, dewPoint, num, validateClimateConfig, mountFrame, applyTheme, meterOffline, offlineTag, showOffline, OFFLINE_CSS, type Frame } from './climate-data';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import advisor from './climate-advisor.css' with { type: 'text' };
@@ -22,6 +22,7 @@ interface Air {
 interface RoomNodes {
   room: ClimateRoom;
   block: HTMLElement;
+  tag: HTMLElement;
   dot: HTMLElement;
   meta: HTMLElement;
   verdict: HTMLElement;
@@ -99,7 +100,7 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
 
   private mount() {
     if (this.frame) return;
-    this.frame = mountFrame(this.root, css + glass + advisor, 'advisor-list');
+    this.frame = mountFrame(this.root, css + glass + advisor + OFFLINE_CSS, 'advisor-list');
   }
 
   private air(label: string): Air {
@@ -121,14 +122,17 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
       const dot = el('span', 'dot');
       dot.setAttribute('aria-hidden', 'true');
       const meta = el('span', 'advisor-meta', '');
-      top.append(dot, el('span', 'advisor-name', room.name), meta);
+      const name = el('span', 'advisor-name', room.name);
+      const tag = offlineTag(room);
+      name.append(tag);
+      top.append(dot, name, meta);
       const verdict = el('div', 'advisor-verdict');
       const inside = this.air('Inside');
       const outside = this.air('Outside');
       const dewLine = el('div', 'advisor-dew', '');
       block.append(top, verdict, inside.row, outside.row, dewLine);
       this.frame!.body.append(block);
-      return { room, block, dot, meta, verdict, inside, outside, dewLine };
+      return { room, block, tag, dot, meta, verdict, inside, outside, dewLine };
     });
   }
 
@@ -151,7 +155,9 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
     const outTd = online ? Number(outdoor?.attributes.dew_point) : NaN;
     const outAH = Number.isFinite(outT) && Number.isFinite(outTd) ? absFromDewPoint(outT, outTd) : NaN;
 
-    for (const { room, dot, meta, verdict, inside, outside, dewLine } of this.rows) {
+    for (const { room, tag, dot, meta, verdict, inside, outside, dewLine } of this.rows) {
+      const offline = meterOffline(h, room);
+      showOffline(tag, offline);
       const t = read(room.temperature);
       const rh = read(room.humidity);
       const co2 = read(room.co2);
@@ -165,7 +171,8 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
       this.paint(inside, inAH);
       this.paint(outside, outAH);
 
-      const advice = advise(co2, rh, inAH, outAH);
+      // With the room's meter offline there is nothing indoors to judge, so no advice (not "No need to air").
+      const advice: Advice = offline ? { text: '—', dot: 'none' } : advise(co2, rh, inAH, outAH);
       setText(verdict, advice.text);
 
       // The dew point is a numeric check; a dew point at or above the outdoor temperature marks the room red.

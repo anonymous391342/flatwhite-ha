@@ -268,7 +268,6 @@ export class FlatwhiteWasherCard extends HTMLElement {
     const live = connected(this.data);
     const running = RUNNING.has(s.op);
     this.active = running || s.op === 'finished';
-    const unavailable = !live || s.op === 'unavailable';
 
     setText(n.name, this.prefs.name || this.config.name || 'Washing machine');
     const maker = [this.prefs.maker || this.config.maker, this.prefs.model || this.config.model].filter(Boolean).join(' ');
@@ -276,7 +275,8 @@ export class FlatwhiteWasherCard extends HTMLElement {
     n.maker.hidden = !maker;
     n.card.dataset.state = s.op;
 
-    const label = unavailable ? 'Unavailable' : STATE[s.op] ?? titleCase(s.op);
+    // Without Home Assistant the state is stale; with it, an unavailable machine is offline.
+    const label = !live ? 'Unavailable' : s.op === 'unavailable' ? 'Offline' : STATE[s.op] ?? titleCase(s.op);
     setText(n.status, [label, running && s.program ? titleCase(s.program) : ''].filter(Boolean).join(' · '));
 
     const minutes = s.finish

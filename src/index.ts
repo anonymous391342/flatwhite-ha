@@ -25,6 +25,9 @@ import {FlatwhiteClimateHeatCard} from './climate-heat';
 import {FlatwhiteCameraCard} from './camera';
 import {FlatwhitePetCard} from './pet';
 import {FlatwhiteMaintenanceCard} from './maintenance';
+import {startReloadTrace} from './reload-trace';
+// TEMPORARY: records why the page reloads (see reload-trace.ts). Remove once the cause is known.
+startReloadTrace();
 if(!customElements.get('flatwhite-coffee-card'))customElements.define('flatwhite-coffee-card',FlatwhiteCoffeeCard);
 // The home card creates the Tesla card with `new`, so the element must be defined before any home card builds.
 if(!customElements.get('flatwhite-tesla-card'))customElements.define('flatwhite-tesla-card',FlatwhiteTeslaCard);

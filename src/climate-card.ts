@@ -1,5 +1,5 @@
 import { el, setText, connected, type Hass } from './types';
-import { layoutButtons } from './climate-data';
+import { layoutButtons, meterOffline, offlineTag, showOffline, OFFLINE_CSS } from './climate-data';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import climate from './climate.css' with { type: 'text' };
@@ -71,6 +71,7 @@ export class FlatwhiteClimateCard extends HTMLElement {
   private nodes: Record<string, HTMLElement> = {};
   private rows: {
     room: ClimateRoom;
+    tag: HTMLElement;
     cells: Partial<Record<Metric, { value: HTMLElement; unit: HTMLElement; dot: HTMLElement }>>;
   }[] = [];
 
@@ -130,7 +131,7 @@ export class FlatwhiteClimateCard extends HTMLElement {
   private ensureDOM() {
     if (this.nodes.card) return;
     const style = el('style');
-    style.textContent = css + glass + climate;
+    style.textContent = css + glass + climate + OFFLINE_CSS;
     this.root.append(style);
     const card = el('ha-card' as any, 'climate') as HTMLElement;
     this.nodes.card = card;
@@ -152,7 +153,10 @@ export class FlatwhiteClimateCard extends HTMLElement {
     this.nodes.rooms.replaceChildren();
     this.rows = this.config.rooms.map((room) => {
       const row = el('article', 'room');
-      row.append(el('div', 'room-name', room.name));
+      const name = el('div', 'room-name', room.name);
+      const tag = offlineTag(room);
+      name.append(tag);
+      row.append(name);
       const metrics = el('div', 'metrics');
       const cells: (typeof this.rows)[number]['cells'] = {};
       for (const metric of ['temperature', 'humidity', 'co2'] as Metric[]) {
@@ -172,7 +176,7 @@ export class FlatwhiteClimateCard extends HTMLElement {
       }
       row.append(metrics);
       this.nodes.rooms.append(row);
-      return { room, cells };
+      return { room, tag, cells };
     });
   }
 
@@ -187,7 +191,8 @@ export class FlatwhiteClimateCard extends HTMLElement {
     this.nodes.card.className = `climate ${dark ? 'dark' : 'light'} ${this.config.style === 'glass' ? 'glass' : 'signature'}`;
     setText(this.nodes.title, this.config.name || 'Climate');
 
-    for (const { room, cells } of this.rows) {
+    for (const { room, tag, cells } of this.rows) {
+      showOffline(tag, meterOffline(h, room));
       for (const metric of Object.keys(cells) as Metric[]) {
         const cell = cells[metric]!;
         const sensor = room[metric] ? h?.states[room[metric]!] : undefined;

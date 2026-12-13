@@ -1,6 +1,6 @@
 import { el, setText, connected, type Hass } from './types';
 import { FlatwhiteClimateCard, co2Level, type ClimateConfig, type ClimateRoom } from './climate-card';
-import { hourlyMeans, validateClimateConfig, mountFrame, applyTheme, type Frame } from './climate-data';
+import { hourlyMeans, validateClimateConfig, mountFrame, applyTheme, meterOffline, offlineTag, showOffline, OFFLINE_CSS, type Frame } from './climate-data';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import heat from './climate-heat.css' with { type: 'text' };
@@ -12,6 +12,7 @@ const HOUR_MS = 3_600_000;
 interface RoomNodes {
   room: ClimateRoom;
   block: HTMLElement;
+  tag: HTMLElement;
   peak: HTMLElement;
   grid: HTMLElement;
 }
@@ -73,7 +74,7 @@ export class FlatwhiteClimateHeatCard extends HTMLElement {
 
   private mount() {
     if (this.frame) return;
-    this.frame = mountFrame(this.root, css + glass + heat, 'heat-list');
+    this.frame = mountFrame(this.root, css + glass + heat + OFFLINE_CSS, 'heat-list');
   }
 
   private build() {
@@ -82,13 +83,16 @@ export class FlatwhiteClimateHeatCard extends HTMLElement {
     this.rows = this.config.rooms.map((room) => {
       const block = el('article', 'heat-room');
       const top = el('div', 'heat-top');
-      top.append(el('span', 'heat-name', room.name));
+      const name = el('span', 'heat-name', room.name);
+      const tag = offlineTag(room);
+      name.append(tag);
+      top.append(name);
       const peak = el('span', 'heat-peak', '');
       top.append(peak);
       const grid = el('div', 'heat-grid');
       block.append(top, grid);
       body.append(block);
-      return { room, block, peak, grid };
+      return { room, block, tag, peak, grid };
     });
   }
 
@@ -124,12 +128,14 @@ export class FlatwhiteClimateHeatCard extends HTMLElement {
     const locale = h?.locale?.language || navigator.language;
     const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
 
-    for (const { room, block, peak, grid } of this.rows) {
+    for (const { room, block, tag, peak, grid } of this.rows) {
       if (!room.co2) {
         block.hidden = true;
         continue;
       }
       block.hidden = false;
+      // The week comes from statistics and still shows; the tag says the meter isn't reporting now.
+      showOffline(tag, meterOffline(h, room));
       const byHour = this.hourly.get(room.co2) ?? new Map<number, number>();
 
       const cells: HTMLElement[] = [el('span', 'heat-head', '')];
