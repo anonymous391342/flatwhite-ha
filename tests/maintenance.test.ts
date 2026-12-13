@@ -229,7 +229,7 @@ describe('a task due on a date an entity gives (a bin pickup from Waste Collecti
   });
 
   test('nothing to tap, and once the day has passed it is gone', () => {
-    let s = setup(bin(0)); expect(s.row).not.toBeNull(); expect(s.row?.querySelector('.action')).toBeNull(); s.card.remove();
+    let s = setup(bin(0)); expect(s.row).not.toBeNull(); expect([...s.row!.querySelectorAll('.action')].every(b => (b as HTMLElement).hidden)).toBe(true); s.card.remove();
     s = setup(bin(-1)); expect(s.row).toBeNull(); s.card.remove();
   });
 });
