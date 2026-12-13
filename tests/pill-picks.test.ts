@@ -102,4 +102,19 @@ describe('Picking maintenance rows for Happening now', () => {
       resetPillPicks();
     }
   });
+
+  test('maintenance pills are red, lead the bar, most overdue first', async () => {
+    const { hass: h } = hass({ 'flatwhite-maintenance-pills': ['sensor.bin', 'input_datetime.toothbrush'] });
+    h.states['input_datetime.toothbrush'] = { entity_id: 'input_datetime.toothbrush', state: `${day(-10)} 09:00:00`, attributes: {} };
+    const card = document.createElement('flatwhite-home-card') as any;
+    card.setConfig({ discover: false, maintenance: { tasks } });
+    document.body.append(card);
+    card.hass = h;
+    await settle(); await settle();
+    card.hass = { ...h, states: { ...h.states } };
+    const pills = [...card.shadowRoot.querySelectorAll('.activity[data-key]')] as HTMLElement[];
+    const keys = pills.map(p => p.dataset.key);
+    expect(keys.slice(0, 2)).toEqual(['task:Toothbrush', 'maint:sensor.bin']);
+    for (const p of pills.slice(0, 2)) { expect(p.classList.contains('tone-red')).toBe(true); expect(p.classList.contains('attention')).toBe(false); }
+  });
 });

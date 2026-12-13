@@ -48,10 +48,11 @@ describe('Maintenance tasks as pills in Happening now', () => {
     expect(pill()!.classList.contains('attention')).toBe(false);
   });
 
-  test('overdue: the pill counts the days and asks for attention', () => {
+  test('overdue: the pill counts the days, red like Needs attention, without the glow', () => {
     const { pill } = home(10);
     expect(pill()!.textContent).toContain('Overdue 3 days');
-    expect(pill()!.classList.contains('attention')).toBe(true);
+    expect(pill()!.classList.contains('tone-red')).toBe(true);
+    expect(pill()!.classList.contains('attention')).toBe(false);
   });
 
   test('one day overdue says "day", not "days"', () => {
