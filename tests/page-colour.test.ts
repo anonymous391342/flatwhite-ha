@@ -41,3 +41,19 @@ describe('The page behind the card takes the backdrop colour (Safari fills its b
     expect(meta.content).toBe('#111111');
   });
 });
+
+describe('backdropEdges', async () => {
+  const { backdropEdges } = await import('../src/daylight');
+  test('every backdrop has its own top and bottom colour, in light and dark', () => {
+    const sky = ['#6a45ff', '#d04fd8', '#ff7d98', '#2f6df2', '#7b4fe0'];
+    for (const bd of ['stone', 'coffee', 'sky']) for (const dark of [false, true]) {
+      const e = backdropEdges(bd, dark, sky)!;
+      expect(e.top).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(e.bottom).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(e.top).not.toBe(e.bottom);
+    }
+  });
+  test('the sky needs its colours first', () => {
+    expect(backdropEdges('sky', true)).toBeUndefined();
+  });
+});

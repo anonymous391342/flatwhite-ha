@@ -34,7 +34,7 @@ import css from './home.css' with {type:'text'};
 import glass from './glass.css' with {type:'text'};
 import {Lighting} from './light';
 import {HassGate} from './hass-gate';
-import {blendDaylight,blendPalette,daylight,ease,glowPosition,skyPalette,solarPosition,sunFromClock,type Daylight,type SunPosition} from './daylight';
+import {backdropEdges,blendDaylight,blendPalette,daylight,ease,glowPosition,skyPalette,solarPosition,sunFromClock,type Daylight,type SunPosition} from './daylight';
 import {FlatwhiteWeatherCard} from './weather';
 import {photo as photoUrl,bindFirstPhoto,bindPhoto,devicePhoto,setPhotoBase,speakerKind} from './photos';
 import {discover,loadEnergy,type CarSelection} from './discover';
@@ -93,7 +93,7 @@ export class FlatwhiteHomeCard extends HTMLElement {
   /** While scrolling, lensed glass (Chromium) uses plain blur. Marked on the lensed elements only: a class on the page
    * restyled the whole dashboard at the start and end of every scroll, and in Safari there is no lens at all. */
   private scrollingLensed:Element[]=[];
-  private onScroll=()=>{const page=this.nodes.page;if(!page)return;if(!this.scrollSettle){this.scrollingLensed=[...page.querySelectorAll('.lensed')];for(const e of this.scrollingLensed)e.classList.add('is-scrolling');}if(this.scrollSettle)clearTimeout(this.scrollSettle);this.scrollSettle=setTimeout(()=>{this.scrollSettle=undefined;for(const e of this.scrollingLensed)e.classList.remove('is-scrolling');this.scrollingLensed=[];},180);};
+  private onScroll=()=>{const page=this.nodes.page;if(!page)return;this.paintCanvas();if(!this.scrollSettle){this.scrollingLensed=[...page.querySelectorAll('.lensed')];for(const e of this.scrollingLensed)e.classList.add('is-scrolling');}if(this.scrollSettle)clearTimeout(this.scrollSettle);this.scrollSettle=setTimeout(()=>{this.scrollSettle=undefined;for(const e of this.scrollingLensed)e.classList.remove('is-scrolling');this.scrollingLensed=[];},180);};
   private energyReady=()=>{this.config=this.resolve(this.live());this.build();this.update();};
   /** The YAML, with anything it leaves out filled in from Home Assistant's areas, devices and integrations. */
   /** The merged config with the user's `customise` settings applied: visible rooms only, hidden lights and speakers dropped (kept while customising, so they show faded and can be brought back). */
@@ -268,9 +268,9 @@ export class FlatwhiteHomeCard extends HTMLElement {
   /** The "Time of day" backdrop: its colours follow the sun at `date` (from home, or for the clock), blended, never switched. */
   private paintSky(date:Date){this.paintPalette(skyPalette(this.sunAt(date)));}
   private shownSky?:string[];
-  /** Safari fills the strips behind its status bar and toolbar with the page's own colour, which is Home Assistant's (black in dark mode), not the card's. While the dashboard is shown the page takes the backdrop's base colour instead; leaving puts Home Assistant's back. */
+  /** Safari fills the strips behind its status bar and toolbar with the page's own colour, which is Home Assistant's (black in dark mode), not the card's. While the dashboard is shown the page takes the backdrop's colour instead: its top edge while the top of the page is in view, its bottom edge further down, so the strip next to what's on screen matches. Leaving puts Home Assistant's back. */
   private canvasWas?:{bg:string;meta:string|null};
-  private paintCanvas(){if(this.inEditor())return;const page=this.nodes.page;if(!page)return;const dark=page.classList.contains('dark');const bd=BACKDROPS.some(([id])=>id===this.prefs.backdrop)?this.prefs.backdrop:'stone';const colour=bd==='sky'?this.shownSky?.[4]:bd==='coffee'?(dark?'#201510':'#d8bca0'):(dark?'#241f1b':'#cac5bd');if(!colour)return;const html=document.documentElement;const meta=document.querySelector('meta[name="theme-color"]');if(!this.canvasWas)this.canvasWas={bg:html.style.backgroundColor,meta:meta?.getAttribute('content')??null};if(html.style.backgroundColor!==colour)html.style.backgroundColor=colour;if(meta&&meta.getAttribute('content')!==colour)meta.setAttribute('content',colour);}
+  private paintCanvas(){if(this.inEditor())return;const page=this.nodes.page;if(!page)return;const dark=page.classList.contains('dark');const bd=BACKDROPS.some(([id])=>id===this.prefs.backdrop)?this.prefs.backdrop:'stone';const edges=backdropEdges(bd,dark,this.shownSky);if(!edges)return;const r=page.getBoundingClientRect();const colour=r.height&&r.top<-innerHeight/2?edges.bottom:edges.top;const html=document.documentElement;const meta=document.querySelector('meta[name="theme-color"]');if(!this.canvasWas)this.canvasWas={bg:html.style.backgroundColor,meta:meta?.getAttribute('content')??null};if(html.style.backgroundColor!==colour)html.style.backgroundColor=colour;if(meta&&meta.getAttribute('content')!==colour)meta.setAttribute('content',colour);}
   private restoreCanvas(){const was=this.canvasWas;if(!was)return;this.canvasWas=undefined;document.documentElement.style.backgroundColor=was.bg;const meta=document.querySelector('meta[name="theme-color"]');if(meta&&was.meta!==null)meta.setAttribute('content',was.meta);}
   private paintPalette(colors:string[]){const sky=this.nodes.sky;if(!sky)return;this.shownSky=colors;colors.forEach((v,i)=>sky.style.setProperty(`--c${(i+1)%5}`,v));this.paintCanvas();}
   /** Stops playing: glides back to the light outside, or at once when `now` (Daylight turned off, the card gone, Reduce motion). */

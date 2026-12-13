@@ -44,7 +44,7 @@ export function kelvinToRgb(kelvin: number): [number, number, number] {
 
 const hex = (rgb: number[]) => '#' + rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 const unhex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const mix = (a: string, b: string, t: number) => { const x = unhex(a), y = unhex(b); return hex(x.map((v, i) => lerp(v, y[i], t))); };
+export const mix = (a: string, b: string, t: number) => { const x = unhex(a), y = unhex(b); return hex(x.map((v, i) => lerp(v, y[i], t))); };
 
 const MOON = '#9db4ff';
 const BLUE_HOUR = '#8f9fe6';
@@ -157,4 +157,16 @@ export function blendDaylight(a: Daylight, b: Daylight, t: number): Daylight {
 }
 
 /** Sky colours between two palettes. */
+/** The backdrop's colour along its top and bottom edge, for what the browser paints beyond the page (Safari's status bar and toolbar). Approximates the CSS gradients and scrim in home.css. */
+export function backdropEdges(backdrop: string, dark: boolean, sky?: string[]): { top: string; bottom: string } | undefined {
+  if (backdrop === 'sky') {
+    if (!sky || sky.length < 5) return undefined;
+    const [c1, c2, c3, c4, c0] = sky;
+    const top = mix(mix(c1, c2, 0.5), c0, 0.3), bottom = mix(mix(c3, c4, 0.5), c0, 0.3);
+    return dark ? { top: mix(top, '#0e0906', 0.5), bottom: mix(bottom, '#0e0906', 0.38) } : { top: mix(top, '#faf8f4', 0.34), bottom };
+  }
+  if (backdrop === 'coffee') return dark ? { top: '#2e1f16', bottom: '#1c110b' } : { top: '#f3e6d6', bottom: '#be946d' };
+  return dark ? { top: '#2a241f', bottom: '#120e0c' } : { top: '#efece7', bottom: '#aca69d' };
+}
+
 export function blendPalette(a: string[], b: string[], t: number) { return a.map((c, i) => mix(c, b[i] ?? c, t)); }
