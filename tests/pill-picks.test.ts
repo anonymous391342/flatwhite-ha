@@ -103,7 +103,7 @@ describe('Picking maintenance rows for Happening now', () => {
     }
   });
 
-  test('maintenance pills are red, lead the bar, most overdue first', async () => {
+  test('maintenance pills are red and glow, lead the bar, most overdue first', async () => {
     const { hass: h } = hass({ 'flatwhite-maintenance-pills': ['sensor.bin', 'input_datetime.toothbrush'] });
     h.states['input_datetime.toothbrush'] = { entity_id: 'input_datetime.toothbrush', state: `${day(-10)} 09:00:00`, attributes: {} };
     const card = document.createElement('flatwhite-home-card') as any;
@@ -115,6 +115,6 @@ describe('Picking maintenance rows for Happening now', () => {
     const pills = [...card.shadowRoot.querySelectorAll('.activity[data-key]')] as HTMLElement[];
     const keys = pills.map(p => p.dataset.key);
     expect(keys.slice(0, 2)).toEqual(['task:Toothbrush', 'maint:sensor.bin']);
-    for (const p of pills.slice(0, 2)) { expect(p.classList.contains('tone-red')).toBe(true); expect(p.classList.contains('attention')).toBe(false); }
+    for (const p of pills.slice(0, 2)) { expect(p.classList.contains('tone-red')).toBe(true); expect(p.classList.contains('attention')).toBe(true); }
   });
 });
