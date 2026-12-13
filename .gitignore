@@ -5,3 +5,11 @@ photos/
 *.local
 .deploy.env
 artifacts/
+
+# Not part of the project
+Claude outputs/
+coverage/
+*.log
+.env
+.env.*
+.idea/
