@@ -26,12 +26,24 @@ function home(dark: boolean) {
 }
 
 describe('The page behind the card takes the backdrop colour (Safari fills its bars with it)', () => {
-  test('while shown, the page and theme colour follow the backdrop, not Home Assistant', () => {
+  test('at the top of the page, Home Assistant\'s colour stays (the status bar sits on it)', () => {
     const { meta } = home(true);
-    const bg = document.documentElement.style.backgroundColor;
-    expect(bg).not.toBe('');
-    expect(bg).not.toBe('rgb(17, 17, 17)');
+    expect(document.documentElement.style.backgroundColor).toBe('rgb(17, 17, 17)');
+    expect(meta.content).toBe('#111111');
+  });
+
+  test('scrolled down, the page takes the backdrop\'s bottom colour, and it goes back at the top', () => {
+    const { card, meta } = home(true);
+    const page = card.shadowRoot.querySelector('.home') as HTMLElement;
+    let top = -5000;
+    page.getBoundingClientRect = () => ({ top, height: 6000, bottom: top + 6000, left: 0, right: 400, width: 400, x: 0, y: top, toJSON() {} }) as DOMRect;
+    document.dispatchEvent(new Event('scroll'));
+    expect(document.documentElement.style.backgroundColor).not.toBe('rgb(17, 17, 17)');
     expect(meta.content).not.toBe('#111111');
+    top = 0;
+    document.dispatchEvent(new Event('scroll'));
+    expect(document.documentElement.style.backgroundColor).toBe('rgb(17, 17, 17)');
+    expect(meta.content).toBe('#111111');
   });
 
   test('leaving the dashboard puts Home Assistant\'s colours back', () => {
