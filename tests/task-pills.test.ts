@@ -125,3 +125,54 @@ describe('The coffee pill in maintenance mode', () => {
     }
   });
 });
+
+describe('A task\'s question pill (ask), e.g. cleaned before storing?', () => {
+  function asking(when: 'on' | 'off') {
+    const calls: unknown[][] = [];
+    const hass: any = {
+      states: {
+        'input_datetime.cleaned': entity('input_datetime.cleaned', ago(3)),
+        'input_boolean.ask': entity('input_boolean.ask', when),
+        'sun.sun': entity('sun.sun', 'above_horizon', { azimuth: 180, elevation: 10 }),
+      },
+      entities: {}, devices: {}, areas: {}, floors: {}, themes: { darkMode: false }, user: { is_admin: false },
+      config: { latitude: 53.16, longitude: 8.24 }, locale: { language: 'en-GB' },
+      connection: { connected: true }, callWS: async () => ({}), callService: async (...a: unknown[]) => { calls.push(a); },
+    };
+    const card = document.createElement('flatwhite-home-card') as any;
+    card.setConfig({ discover: false, maintenance: { tasks: [{ name: 'Clean humidifiers', last_done: 'input_datetime.cleaned', every_days: 7, ask: { when: 'input_boolean.ask', question: 'Cleaned before storing?' } }] } });
+    document.body.append(card);
+    card.hass = hass;
+    const pill = () => card.shadowRoot.querySelector('[data-key="ask:Clean humidifiers"]') as HTMLElement | null;
+    const buttons = () => [...pill()!.querySelectorAll<HTMLButtonElement>('.activity-control')];
+    return { pill, buttons, calls };
+  }
+
+  test('asks while its switch is on, with ✓ and ✗', () => {
+    const { pill, buttons } = asking('on');
+    expect(pill()!.textContent).toContain('Cleaned before storing?');
+    expect(pill()!.textContent).toContain('Clean humidifiers');
+    expect(buttons().map(b => b.getAttribute('aria-label'))).toEqual(['Yes, done: the full 7 days from the next use', 'No: keep the countdown']);
+  });
+
+  test('✓ marks the task done now and closes the question', () => {
+    const { buttons, calls } = asking('on');
+    const before = Math.floor(Date.now() / 1000);
+    buttons()[0].click();
+    expect(calls[0][0]).toBe('input_datetime');
+    expect(calls[0][1]).toBe('set_datetime');
+    expect((calls[0][2] as any).entity_id).toBe('input_datetime.cleaned');
+    expect((calls[0][2] as any).timestamp).toBeGreaterThanOrEqual(before);
+    expect(calls[1]).toEqual(['input_boolean', 'turn_off', { entity_id: 'input_boolean.ask' }]);
+  });
+
+  test('✗ only closes the question: the countdown stays', () => {
+    const { buttons, calls } = asking('on');
+    buttons()[1].click();
+    expect(calls).toEqual([['input_boolean', 'turn_off', { entity_id: 'input_boolean.ask' }]]);
+  });
+
+  test('no question while its switch is off', () => {
+    expect(asking('off').pill()).toBeNull();
+  });
+});

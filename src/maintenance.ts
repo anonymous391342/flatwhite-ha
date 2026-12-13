@@ -89,6 +89,12 @@ export interface MaintenanceTask {
   /** Why it is paused, in the row. Default "Paused". */
   paused_label?: string;
   /**
+   * A question as a pill in Happening now while `when` (an input_boolean) is on, e.g. whether the humidifiers were cleaned
+   * before they were stored. ✓ marks the task done now (with a pause, the full interval then waits for the next use);
+   * ✗ keeps the countdown. Either answer turns `when` off. Home Assistant decides when to ask.
+   */
+  ask?: { when: string; question?: string };
+  /**
    * A switch (input_boolean) for a mode the task is done in, e.g. the coffee machine's maintenance mode that keeps it
    * from going to standby. A button turns it on; while it is on the row stays under Needs attention with its buttons
    * showing, and Done turns it off again.
