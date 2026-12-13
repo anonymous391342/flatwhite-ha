@@ -1,4 +1,4 @@
-import { el, connected, type Hass } from './types';
+import { el, setText, setMarkup, connected, type Hass } from './types';
 import { layoutButtons } from './climate-data';
 import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate-card';
 import css from './coffee.css' with { type: 'text' };
@@ -239,7 +239,7 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
       : h?.themes?.darkMode ?? matchMedia('(prefers-color-scheme:dark)').matches;
 
     this.nodes.card.className = `climate ${dark ? 'dark' : 'light'} ${this.config.style === 'glass' ? 'glass' : 'signature'}`;
-    this.nodes.title.textContent = this.config.name || 'Airing';
+    setText(this.nodes.title, this.config.name || 'Airing');
 
     const read = (id?: string) => (id && online ? num(h?.states[id]?.state) : NaN);
     const now = Date.now();
@@ -247,10 +247,10 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
     for (const { room, block, dot, meta, value, caption, spark } of this.rooms) {
       if (!room.co2) {
         dot.dataset.state = 'none';
-        meta.textContent = '';
-        value.textContent = '—';
-        caption.textContent = 'No CO2 sensor in this room';
-        spark.innerHTML = '';
+        setText(meta, '');
+        setText(value, '—');
+        setText(caption, 'No CO2 sensor in this room');
+        setMarkup(spark, '');
         continue;
       }
       const n = read(room.co2);
@@ -260,31 +260,31 @@ export class FlatwhiteClimateAiringCard extends HTMLElement {
       const eta = ok ? minutesToTarget(n, median(rates)) : undefined;
       const temp = read(room.temperature);
       const hum = read(room.humidity);
-      meta.textContent = [
+      setText(meta, [
         ok ? `${Math.round(n)} ppm` : '',
         Number.isFinite(temp) ? `${temp.toFixed(1)} °C` : '',
         Number.isFinite(hum) ? `${Math.round(hum)} %` : '',
       ]
         .filter(Boolean)
-        .join(' · ');
-      spark.innerHTML = sparkline(recent);
-      caption.textContent = ok ? `to ${TARGET} ppm · ${rates.length} rise${rates.length === 1 ? '' : 's'} in 6 h` : '';
+        .join(' · '));
+      setMarkup(spark, sparkline(recent));
+      setText(caption, ok ? `to ${TARGET} ppm · ${rates.length} rise${rates.length === 1 ? '' : 's'} in 6 h` : '');
 
       if (!ok) {
         dot.dataset.state = 'none';
-        value.textContent = '—';
+        setText(value, '—');
       } else if (n >= TARGET) {
         dot.dataset.state = 'high';
-        value.textContent = '0 min';
+        setText(value, '0 min');
       } else if (eta === undefined) {
         dot.dataset.state = 'none';
-        value.textContent = '—';
+        setText(value, '—');
       } else if (eta > WINDOW_MIN) {
         dot.dataset.state = 'good';
-        value.textContent = '> 6 h';
+        setText(value, '> 6 h');
       } else {
         dot.dataset.state = eta <= 30 ? 'warn' : 'good';
-        value.textContent = formatEta(eta);
+        setText(value, formatEta(eta));
       }
     }
   }

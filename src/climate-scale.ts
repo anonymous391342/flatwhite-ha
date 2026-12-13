@@ -1,4 +1,4 @@
-import { el, connected, type Hass } from './types';
+import { el, setText, connected, type Hass } from './types';
 import { layoutButtons } from './climate-data';
 import { FlatwhiteClimateCard, co2Level, humidityLevel, type ClimateConfig, type ClimateRoom } from './climate-card';
 import css from './coffee.css' with { type: 'text' };
@@ -158,8 +158,8 @@ export class FlatwhiteClimateScaleCard extends HTMLElement {
 
   private paint(bar: Bar, metric: Metric, n: number, level: Level) {
     const ok = Number.isFinite(n);
-    bar.value.textContent = ok ? String(Math.round(n)) : '—';
-    bar.unit.textContent = ok ? (metric === 'co2' ? 'ppm' : '%') : '';
+    setText(bar.value, ok ? String(Math.round(n)) : '—');
+    setText(bar.unit, ok ? (metric === 'co2' ? 'ppm' : '%') : '');
     bar.dot.dataset.state = level;
     bar.marker.hidden = !ok;
     if (ok) bar.marker.style.left = `${metric === 'co2' ? place(n, CO2_RANGE) : place(n, [0, 100])}%`;
@@ -174,15 +174,15 @@ export class FlatwhiteClimateScaleCard extends HTMLElement {
       : h?.themes?.darkMode ?? matchMedia('(prefers-color-scheme:dark)').matches;
 
     this.nodes.card.className = `climate ${dark ? 'dark' : 'light'} ${this.config.style === 'glass' ? 'glass' : 'signature'}`;
-    this.nodes.title.textContent = this.config.name || 'Climate';
+    setText(this.nodes.title, this.config.name || 'Climate');
 
     const read = (id?: string) => (id && online ? num(h?.states[id]?.state) : NaN);
     for (const { room, temp, co2, humidity } of this.rooms) {
       if (temp) {
         const t = read(room.temperature);
         const ok = Number.isFinite(t);
-        temp.value.textContent = ok ? t.toFixed(1) : '—';
-        temp.unit.textContent = ok ? String(h?.states[room.temperature!]?.attributes.unit_of_measurement || '°C') : '';
+        setText(temp.value, ok ? t.toFixed(1) : '—');
+        setText(temp.unit, ok ? String(h?.states[room.temperature!]?.attributes.unit_of_measurement || '°C') : '');
       }
       if (co2) {
         const n = read(room.co2);

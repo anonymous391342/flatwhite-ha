@@ -1,4 +1,4 @@
-import { el, connected, type Hass } from './types';
+import { el, setText, connected, type Hass } from './types';
 import { layoutButtons } from './climate-data';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
@@ -185,7 +185,7 @@ export class FlatwhiteClimateCard extends HTMLElement {
       : h?.themes?.darkMode ?? matchMedia('(prefers-color-scheme:dark)').matches;
 
     this.nodes.card.className = `climate ${dark ? 'dark' : 'light'} ${this.config.style === 'glass' ? 'glass' : 'signature'}`;
-    this.nodes.title.textContent = this.config.name || 'Climate';
+    setText(this.nodes.title, this.config.name || 'Climate');
 
     for (const { room, cells } of this.rows) {
       for (const metric of Object.keys(cells) as Metric[]) {
@@ -195,11 +195,11 @@ export class FlatwhiteClimateCard extends HTMLElement {
         const ok = Number.isFinite(n);
 
         if (metric === 'temperature') {
-          cell.value.textContent = ok ? n.toFixed(1) : '—';
-          cell.unit.textContent = ok ? String(sensor?.attributes.unit_of_measurement || '°C') : '';
+          setText(cell.value, ok ? n.toFixed(1) : '—');
+          setText(cell.unit, ok ? String(sensor?.attributes.unit_of_measurement || '°C') : '');
         } else {
-          cell.value.textContent = ok ? String(Math.round(n)) : '—';
-          cell.unit.textContent = ok ? (metric === 'humidity' ? '%' : 'ppm') : '';
+          setText(cell.value, ok ? String(Math.round(n)) : '—');
+          setText(cell.unit, ok ? (metric === 'humidity' ? '%' : 'ppm') : '');
         }
         cell.dot.dataset.state = ok ? levelOf(metric, n) : 'none';
       }

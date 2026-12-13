@@ -1,4 +1,4 @@
-import { el, connected, type Hass } from './types';
+import { el, setText, connected, type Hass } from './types';
 import { FlatwhiteClimateCard, co2Level, type ClimateConfig, type ClimateRoom } from './climate-card';
 import { hourlyMeans, validateClimateConfig, mountFrame, applyTheme, type Frame } from './climate-data';
 import css from './coffee.css' with { type: 'text' };
@@ -115,7 +115,7 @@ export class FlatwhiteClimateHeatCard extends HTMLElement {
     const h = this.data;
     const online = connected(h);
     applyTheme(this.frame, h, this.getAttribute('appearance'), this.config.style === 'glass');
-    this.frame.title.textContent = this.config.name || 'Week heatmap';
+    setText(this.frame.title, this.config.name || 'Week heatmap');
     this.refresh();
 
     const now = Date.now();
@@ -171,7 +171,7 @@ export class FlatwhiteClimateHeatCard extends HTMLElement {
           bestHour = hour;
         }
       }
-      peak.textContent = bestHour >= 0 ? `Peak ${String(bestHour).padStart(2, '0')}:00` : 'No statistics yet';
+      setText(peak, bestHour >= 0 ? `Peak ${String(bestHour).padStart(2, '0')}:00` : 'No statistics yet');
     }
   }
 }

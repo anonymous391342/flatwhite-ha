@@ -1,13 +1,5 @@
-import { el, setText, connected, type Hass } from './types';
+import { el, setText, setMarkup, connected, type Hass } from './types';
 
-/** Rebuilds a chart's markup only when it differs from what was drawn last: replacing the SVG with the same one on
- *  every update made Safari move the page and redrew for nothing. */
-const drawn = new WeakMap<Element, string>();
-function setMarkup(e: Element, markup: string) {
-  if (drawn.get(e) === markup) return;
-  drawn.set(e, markup);
-  e.innerHTML = markup;
-}
 import { FlatwhiteClimateCard, co2Level, type ClimateConfig, type ClimateRoom } from './climate-card';
 import { HistoryCache, validateClimateConfig, mountFrame, applyTheme, type Frame, type Point } from './climate-data';
 import { sparkline } from './climate-airing';

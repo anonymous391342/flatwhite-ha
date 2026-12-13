@@ -1,4 +1,4 @@
-import { el, connected, type Hass } from './types';
+import { el, setText, connected, type Hass } from './types';
 import { layoutButtons } from './climate-data';
 import { FlatwhiteClimateCard, co2Level, humidityLevel, type ClimateConfig, type ClimateRoom } from './climate-card';
 import css from './coffee.css' with { type: 'text' };
@@ -156,8 +156,8 @@ export class FlatwhiteClimateRingsCard extends HTMLElement {
 
   private paint(r: Ring, metric: Metric, n: number, level: Level) {
     const ok = Number.isFinite(n);
-    r.value.textContent = ok ? String(Math.round(n)) : '—';
-    r.unit.textContent = ok ? (metric === 'co2' ? 'ppm' : '%') : '';
+    setText(r.value, ok ? String(Math.round(n)) : '—');
+    setText(r.unit, ok ? (metric === 'co2' ? 'ppm' : '%') : '');
     r.ring.style.setProperty('--c', COLOUR[level]);
     r.ring.style.setProperty('--p', String(ok ? (metric === 'co2' ? fill(n, CO2_RANGE) : fill(n, [0, 100])) : 0));
     r.dot.dataset.state = level;
@@ -172,15 +172,15 @@ export class FlatwhiteClimateRingsCard extends HTMLElement {
       : h?.themes?.darkMode ?? matchMedia('(prefers-color-scheme:dark)').matches;
 
     this.nodes.card.className = `climate ${dark ? 'dark' : 'light'} ${this.config.style === 'glass' ? 'glass' : 'signature'}`;
-    this.nodes.title.textContent = this.config.name || 'Climate';
+    setText(this.nodes.title, this.config.name || 'Climate');
 
     const read = (id?: string) => (id && online ? num(h?.states[id]?.state) : NaN);
     for (const { room, temp, co2, humidity } of this.rooms) {
       if (temp) {
         const t = read(room.temperature);
         const ok = Number.isFinite(t);
-        temp.value.textContent = ok ? t.toFixed(1) : '—';
-        temp.unit.textContent = ok ? String(h?.states[room.temperature!]?.attributes.unit_of_measurement || '°C') : '';
+        setText(temp.value, ok ? t.toFixed(1) : '—');
+        setText(temp.unit, ok ? String(h?.states[room.temperature!]?.attributes.unit_of_measurement || '°C') : '');
       }
       if (co2) {
         const n = read(room.co2);

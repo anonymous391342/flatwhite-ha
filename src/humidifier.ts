@@ -485,8 +485,8 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
       setText(this.nodes.unit, Number.isFinite(current) ? '%' : '');
     }
     // In hold mode and in Manual the target is hidden, so the caption is empty.
-    this.nodes.caption.textContent =
-      filter ? 'Stops when dry' : (held && !on) || this.manual ? '' : hasTarget ? `Target humidity ${target}%` : 'Room humidity';
+    setText(this.nodes.caption,
+      filter ? 'Stops when dry' : (held && !on) || this.manual ? '' : hasTarget ? `Target humidity ${target}%` : 'Room humidity');
 
     // Above target the humidifiers are meant to stay off, so the speed buttons are locked.
     // Filter drying runs with Manual switched on, but it is shown as Filter drying, not Manual.

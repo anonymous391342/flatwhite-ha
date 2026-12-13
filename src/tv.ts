@@ -131,7 +131,7 @@ export class FlatwhiteTvCard extends HTMLElement {
     volume.max = '100';
     volume.setAttribute('aria-label', 'Volume');
     volume.addEventListener('input', () => {
-      this.nodes.volumeLabel.textContent = `${volume.value}%`;
+      setText(this.nodes.volumeLabel, `${volume.value}%`);
       syncRange(volume);
       this.setVolume(Number(volume.value));
     });
@@ -167,12 +167,12 @@ export class FlatwhiteTvCard extends HTMLElement {
     if (!this.site) { this.nodes.caption.hidden = true; (this.nodes.art as HTMLImageElement).hidden = true; this.dailyDay = day; return; }
     this.dailyDay = day;
     (this.nodes.art as HTMLImageElement).src = `${this.site}/latest.webp?d=${day}`;
-    this.nodes.caption.textContent = 'Two of a Kind';
+    setText(this.nodes.caption, 'Two of a Kind');
     try {
       const res = await fetch(`${this.site}/history.json?d=${day}`, { cache: 'no-store' });
       const days = (await res.json()) as { date: string; file: string }[];
       const today = days[days.length - 1];
-      if (today?.file) this.nodes.caption.textContent = `Two of a Kind · ${dailyTitle(today.file)}`;
+      if (today?.file) setText(this.nodes.caption, `Two of a Kind · ${dailyTitle(today.file)}`);
     } catch { /* the picture still shows; only the title is missing */ }
   }
 

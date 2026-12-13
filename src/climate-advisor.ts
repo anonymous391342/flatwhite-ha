@@ -1,4 +1,4 @@
-import { el, connected, type Hass } from './types';
+import { el, setText, connected, type Hass } from './types';
 import { FlatwhiteClimateCard, type ClimateConfig, type ClimateRoom } from './climate-card';
 import { absHumidity, absFromDewPoint, dewPoint, num, validateClimateConfig, mountFrame, applyTheme, type Frame } from './climate-data';
 import css from './coffee.css' with { type: 'text' };
@@ -135,7 +135,7 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
   private paint(air: Air, ah: number) {
     const ok = Number.isFinite(ah);
     air.fill.style.width = `${ok ? Math.min(100, (ah / AH_SCALE) * 100) : 0}%`;
-    air.value.textContent = ok ? `${ah.toFixed(1)} g/m³` : '—';
+    setText(air.value, ok ? `${ah.toFixed(1)} g/m³` : '—');
   }
 
   private update() {
@@ -143,7 +143,7 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
     const h = this.data;
     const online = connected(h);
     applyTheme(this.frame, h, this.getAttribute('appearance'), this.config.style === 'glass');
-    this.frame.title.textContent = this.config.name || 'Window advisor';
+    setText(this.frame.title, this.config.name || 'Window advisor');
 
     const read = (id?: string) => (id && online ? num(h?.states[id]?.state) : NaN);
     const outdoor = this.config.outdoor ? h?.states[this.config.outdoor] : undefined;
@@ -159,22 +159,22 @@ export class FlatwhiteClimateAdvisorCard extends HTMLElement {
       const inAH = hasAir ? absHumidity(t, rh) : NaN;
       const inTd = hasAir ? dewPoint(t, rh) : NaN;
 
-      meta.textContent = [Number.isFinite(t) ? `${t.toFixed(1)} °C` : '', Number.isFinite(rh) ? `${Math.round(rh)} %` : '']
+      setText(meta, [Number.isFinite(t) ? `${t.toFixed(1)} °C` : '', Number.isFinite(rh) ? `${Math.round(rh)} %` : '']
         .filter(Boolean)
-        .join(' · ');
+        .join(' · '));
       this.paint(inside, inAH);
       this.paint(outside, outAH);
 
       const advice = advise(co2, rh, inAH, outAH);
-      verdict.textContent = advice.text;
+      setText(verdict, advice.text);
 
       // The dew point is a numeric check; a dew point at or above the outdoor temperature marks the room red.
       const margin = outT - inTd;
       const risk = Number.isFinite(margin) && margin <= 0;
       dot.dataset.state = risk ? 'high' : advice.dot;
-      if (!Number.isFinite(outT)) dewLine.textContent = 'Set outdoor: to a weather entity.';
-      else if (Number.isFinite(inTd)) dewLine.textContent = `Dew point ${inTd.toFixed(1)} °C · outside ${outT.toFixed(1)} °C`;
-      else dewLine.textContent = `Outside ${outT.toFixed(1)} °C`;
+      if (!Number.isFinite(outT)) setText(dewLine, 'Set outdoor: to a weather entity.');
+      else if (Number.isFinite(inTd)) setText(dewLine, `Dew point ${inTd.toFixed(1)} °C · outside ${outT.toFixed(1)} °C`);
+      else setText(dewLine, `Outside ${outT.toFixed(1)} °C`);
     }
   }
 }

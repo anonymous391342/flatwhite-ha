@@ -31,3 +31,7 @@ export function setText(e: Element, text: string) { if (e.textContent !== text) 
 export function setChildren(parent: Element, key: string, build: () => (Node | string)[]) { if (childKeys.get(parent) === key) return; parent.replaceChildren(...build()); childKeys.set(parent, key); }
 export function setAttr(e: Element, name: string, value: string) { if (e.getAttribute(name) !== value) e.setAttribute(name, value); }
 export function setStyleProp(e: HTMLElement, prop: string, value: string) { if (e.style.getPropertyValue(prop) !== value) e.style.setProperty(prop, value); }
+/** Rebuilds an element's markup (a chart's SVG) only when it differs from what was drawn last: replacing it with the
+ *  same markup on every update redraws for nothing, and in Safari moved the page when it was scrolled to the bottom. */
+const drawnMarkup = new WeakMap<Element, string>();
+export function setMarkup(e: Element, markup: string) {if (drawnMarkup.get(e) === markup) return; drawnMarkup.set(e, markup); e.innerHTML = markup;}
