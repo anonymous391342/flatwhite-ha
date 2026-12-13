@@ -21,10 +21,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 }
 /* No colour of its own: where the image doesn't reach, the page's colour shows, which home.ts sets to the backdrop's. */
 .backdrop { position: absolute; inset: 0; z-index: -1; }
-/* lvh, not dvh: Safari draws the page behind its floating toolbar too, and dvh stops above it. It also draws the page
- * behind the status bar once you scroll, above the top of the viewport: the image sticks 120px higher and is that
- * much taller, so it's there too. */
-.backdrop-view { position: sticky; top: -120px; height: min(calc(100lvh + 120px), 100%); overflow: hidden; }
+/* Safari draws the page beyond the viewport on both ends: behind the status bar once you scroll, and behind its
+ * floating toolbar, which even 100lvh stops above. The image sticks 120px higher and reaches 160px lower, so it's
+ * under both; where the page ends, it stops with it. */
+.backdrop-view { position: sticky; top: -120px; height: min(calc(100lvh + 280px), 100%); overflow: hidden; }
 .backdrop-view > * { position: absolute; inset: 0; opacity: 0; }
 .home.bd-sky .bd-sky-layer, .home.bd-stone .bd-stone-layer, .home.bd-coffee .bd-coffee-layer { opacity: 1; }
 .bd-sky-layer {
