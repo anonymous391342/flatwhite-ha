@@ -20,7 +20,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   --ha-card-border-width: 0;
 }
 .backdrop { position: absolute; inset: 0; z-index: -1; background: #8d8a86; }
-.backdrop-view { position: sticky; top: 0; height: min(100dvh, 100%); overflow: hidden; }
+/* lvh, not dvh: Safari draws the page behind its floating toolbar too, and dvh stops above it. */
+.backdrop-view { position: sticky; top: 0; height: min(100lvh, 100%); overflow: hidden; }
 .backdrop-view > * { position: absolute; inset: 0; opacity: 0; }
 .home.bd-sky .bd-sky-layer, .home.bd-stone .bd-stone-layer, .home.bd-coffee .bd-coffee-layer { opacity: 1; }
 .bd-sky-layer {
