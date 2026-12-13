@@ -19,7 +19,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   color: var(--fg);
   --ha-card-border-width: 0;
 }
-/* No colour of its own: where the image doesn't reach, the page's colour shows, which home.ts sets to the backdrop's. */
+/* No colour of its own: where the image doesn't reach (Safari's strips above and below the page), Home Assistant's shows. */
 .backdrop { position: absolute; inset: 0; z-index: -1; }
 /* Safari draws the page beyond the viewport on both ends: behind the status bar once you scroll, and behind its
  * floating toolbar, which even 100lvh stops above. The image sticks 120px higher and reaches 160px lower, so it's
