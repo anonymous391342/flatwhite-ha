@@ -1,5 +1,5 @@
 import { el, setText, connected, type Hass } from './types';
-import { layoutButtons } from './climate-data';
+import { layoutButtons, meterOffline, offlineTag, showOffline, OFFLINE_CSS } from './climate-data';
 import { FlatwhiteClimateCard, co2Level, humidityLevel, type ClimateConfig, type ClimateRoom } from './climate-card';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
@@ -25,6 +25,7 @@ interface Ring {
 }
 interface RoomNodes {
   room: ClimateRoom;
+  tag: HTMLElement;
   temp?: { value: HTMLElement; unit: HTMLElement };
   co2?: Ring;
   humidity?: Ring;
@@ -88,7 +89,7 @@ export class FlatwhiteClimateRingsCard extends HTMLElement {
   private ensureDOM() {
     if (this.nodes.card) return;
     const style = el('style');
-    style.textContent = css + glass + rings;
+    style.textContent = css + glass + rings + OFFLINE_CSS;
     this.root.append(style);
     const card = el('ha-card' as any, 'climate') as HTMLElement;
     this.nodes.card = card;
@@ -128,8 +129,11 @@ export class FlatwhiteClimateRingsCard extends HTMLElement {
     this.rooms = this.config.rooms.map((room) => {
       const block = el('article', 'rings-room');
       const top = el('div', 'rings-top');
-      top.append(el('span', 'rings-name', room.name));
-      const nodes: RoomNodes = { room };
+      const name = el('span', 'rings-name', room.name);
+      const tag = offlineTag(room);
+      name.append(tag);
+      top.append(name);
+      const nodes: RoomNodes = { room, tag };
       if (room.temperature) {
         const temp = el('span', 'rings-temp');
         const value = el('span', 'rings-temp-value', '—');
@@ -175,7 +179,8 @@ export class FlatwhiteClimateRingsCard extends HTMLElement {
     setText(this.nodes.title, this.config.name || 'Climate');
 
     const read = (id?: string) => (id && online ? num(h?.states[id]?.state) : NaN);
-    for (const { room, temp, co2, humidity } of this.rooms) {
+    for (const { room, tag, temp, co2, humidity } of this.rooms) {
+      showOffline(tag, meterOffline(h, room));
       if (temp) {
         const t = read(room.temperature);
         const ok = Number.isFinite(t);

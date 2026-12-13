@@ -1,5 +1,5 @@
-import { el, button, type Hass } from './types';
-import type { ClimateConfig } from './climate-card';
+import { el, button, connected, type Hass } from './types';
+import type { ClimateConfig, ClimateRoom } from './climate-card';
 
 export interface Point {
   t: number;
@@ -8,6 +8,43 @@ export interface Point {
 
 export const valid = (s?: string) => !!s && s !== 'unknown' && s !== 'unavailable';
 export const num = (s?: string) => (valid(s) ? Number(s) : NaN);
+
+/**
+ * True when Home Assistant is connected but none of the room's Meter Pro sensors reports: the meter is out of Bluetooth
+ * range or its battery is flat. Only `unavailable` (or a missing entity) counts; `unknown` is a meter that hasn't sent
+ * its first reading since Home Assistant started, which is not offline. Without Home Assistant nothing is offline.
+ */
+export function meterOffline(hass: Hass | undefined, room: ClimateRoom): boolean {
+  if (!connected(hass)) return false;
+  const ids = [room.temperature, room.humidity, room.co2].filter((id): id is string => !!id);
+  return ids.length > 0 && ids.every((id) => {
+    const s = hass!.states[id]?.state;
+    return s === undefined || s === 'unavailable';
+  });
+}
+
+/** The Offline tag beside a room's name, hidden until the room's meter drops out (`showOffline`). */
+export function offlineTag(room: ClimateRoom): HTMLElement {
+  const tag = el('span', 'meter-offline', 'Offline');
+  tag.title = `The Meter Pro in ${room.name} isn't reporting. Check that it is in Bluetooth range and has battery.`;
+  tag.hidden = true;
+  return tag;
+}
+
+/** Shows or hides a room's Offline tag; only touches the node when that changes. */
+export function showOffline(tag: HTMLElement, offline: boolean): void {
+  if (tag.hidden === offline) tag.hidden = !offline;
+}
+
+/** Style for the Offline tag, added to every climate layout's own CSS. */
+export const OFFLINE_CSS = `
+.meter-offline {
+  display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; vertical-align: 2px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0; line-height: 16px; white-space: nowrap;
+  color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.meter-offline[hidden] { display: none; }
+`;
 
 /** Saturation vapour pressure in hPa (Magnus formula). */
 const vapour = (t: number) => 6.112 * Math.exp((17.62 * t) / (243.12 + t));

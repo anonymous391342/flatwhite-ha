@@ -501,8 +501,10 @@ export class FlatwhitePurifierCard extends HTMLElement {
     const manual = MANUAL.has(s.mode);
     const months = filterMonths(s.filter, this.config.filter_months ?? FILTER_MONTHS);
 
+    // Home Assistant is connected but cannot reach the purifier: it is offline, not a connection problem.
+    const offline = !s.online && connected(this.data);
     const status = !s.online
-      ? 'Unavailable'
+      ? offline ? 'Offline' : 'Unavailable'
       : s.due
         ? 'Replace filter'
         : !s.on
@@ -521,7 +523,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
                       ? 'Clearing the air'
                       : 'Purifying';
     const detail = !s.online
-      ? 'Check the Home Assistant connection'
+      ? offline ? 'Check its power and Wi-Fi connection' : 'Check the Home Assistant connection'
       : s.due
         ? Number.isFinite(s.filter)
           ? `Filter life is down to ${Math.round(s.filter)}%`

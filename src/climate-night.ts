@@ -1,7 +1,7 @@
 import { el, setText, setMarkup, connected, type Hass } from './types';
 
 import { FlatwhiteClimateCard, co2Level, type ClimateConfig, type ClimateRoom } from './climate-card';
-import { HistoryCache, validateClimateConfig, mountFrame, applyTheme, type Frame, type Point } from './climate-data';
+import { HistoryCache, validateClimateConfig, mountFrame, applyTheme, meterOffline, offlineTag, showOffline, OFFLINE_CSS, type Frame, type Point } from './climate-data';
 import { sparkline } from './climate-airing';
 import css from './coffee.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
@@ -55,6 +55,7 @@ const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit
 
 interface RoomNodes {
   room: ClimateRoom;
+  tag: HTMLElement;
   dot: HTMLElement;
   value: HTMLElement;
   unit: HTMLElement;
@@ -119,7 +120,7 @@ export class FlatwhiteClimateNightCard extends HTMLElement {
 
   private mount() {
     if (this.frame) return;
-    this.frame = mountFrame(this.root, css + glass + night, 'night-list');
+    this.frame = mountFrame(this.root, css + glass + night + OFFLINE_CSS, 'night-list');
   }
 
   private build() {
@@ -136,13 +137,16 @@ export class FlatwhiteClimateNightCard extends HTMLElement {
       const value = el('span', 'night-value', '—');
       const unit = el('span', 'night-unit');
       reading.append(value, unit);
-      top.append(dot, el('span', 'night-name', room.name), reading);
+      const name = el('span', 'night-name', room.name);
+      const tag = offlineTag(room);
+      name.append(tag);
+      top.append(dot, name, reading);
       const verdict = el('div', 'night-verdict', '');
       const caption = el('div', 'night-caption', '');
       const spark = el('div', 'night-spark');
       block.append(top, verdict, caption, spark);
       body.append(block);
-      return { room, dot, value, unit, caption, verdict, spark };
+      return { room, tag, dot, value, unit, caption, verdict, spark };
     });
   }
 
@@ -163,7 +167,9 @@ export class FlatwhiteClimateNightCard extends HTMLElement {
     const locale = h?.locale?.language || navigator.language;
     setText(this.night!, `Night of ${new Date(range.start).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}`);
 
-    for (const { room, dot, value, unit, caption, verdict, spark } of this.rows) {
+    for (const { room, tag, dot, value, unit, caption, verdict, spark } of this.rows) {
+      // Last night's report comes from history and still shows; the tag says the meter isn't reporting now.
+      showOffline(tag, meterOffline(h, room));
       if (!room.co2) {
         dot.dataset.state = 'none';
         setText(value, '—');

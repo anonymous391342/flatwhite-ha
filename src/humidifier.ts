@@ -408,7 +408,10 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     if (!this.nodes.card || !this.config.sensor) return;
     const h = this.data;
     const roomState = this.entity(this.config.sensor)?.state;
-    const online = connected(h) && valid(roomState);
+    // A humidifier that Home Assistant cannot reach reports unavailable: show it as offline, not as standby.
+    const unitsOnline = this.config.humidifiers.some((id) => valid(this.entity(id)?.state));
+    const online = connected(h) && valid(roomState) && unitsOnline;
+    const unitOffline = connected(h) && valid(roomState) && !unitsOnline;
     const current = num(roomState);
     const target = this.target;
     const on = this.running.length > 0;
@@ -449,7 +452,7 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     // An empty tank still means no speed, in Laundry Mode too (only drying is exempt).
     const noWater = low.length > 0 && !filter;
     const status = !online
-      ? 'Unavailable'
+      ? unitOffline ? 'Offline' : 'Unavailable'
       : refill
         ? 'Refill water'
         : filter
@@ -464,7 +467,8 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
             ? 'Standby'
             : gap < 0 ? 'Above target' : gap === 0 ? 'At target' : gap <= 2 ? 'Almost there' : 'Humidifying';
     let detail = '';
-    if (!online) detail = 'Check the Home Assistant connection';
+    if (unitOffline) detail = 'Check its power and Wi-Fi connection';
+    else if (!online) detail = 'Check the Home Assistant connection';
     else if (refill) detail = 'Fill the water tank to continue';
     else if (held && !on && !filter) detail = 'Paused while the laundry dries';
     else if (eta !== undefined) detail = `About ${Math.max(1, Math.round(eta))} min to ${target}%`;
@@ -508,8 +512,10 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
       b.setAttribute('aria-pressed', String(selected));
       b.disabled = busy || aboveTarget || noWater;
     }
+    // Offline (or no Home Assistant), the speed isn't known: the row says so in a single item instead of showing Off.
+    const unknown = !online;
     // With a target: the cruise control item (selected) and the speed the automation has set.
-    this.nodes.automatic.style.display = hasTarget ? '' : 'none';
+    this.nodes.automatic.style.display = hasTarget && !unknown ? '' : 'none';
     // Automatic always reads Automatic; Laundry Mode, Filter drying and Manual show their own state.
     setText(this.nodes.automatic, !hasTarget
       ? 'Automatic'
@@ -524,9 +530,10 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     this.nodes.automatic.setAttribute('aria-pressed', String(held || filter || manual));
     // The speed buttons show without a target, and with a target only in Manual.
     // With no water (and not drying, where the tank is expected to be empty) the speed row says so instead of offering speeds.
-    this.nodes.autoSpeed.style.display = (hasTarget && !manual) || noWater ? '' : 'none';
-    setText(this.nodes.autoSpeed, noWater ? 'No water' : SPEED_LABELS[speed] ?? 'On');
-    for (const b of this.speeds) b.style.display = (hasTarget && !manual) || noWater ? 'none' : '';
+    const single = unknown || (hasTarget && !manual) || noWater;
+    this.nodes.autoSpeed.style.display = single ? '' : 'none';
+    setText(this.nodes.autoSpeed, unknown ? (unitOffline ? 'Offline' : 'Unavailable') : noWater ? 'No water' : SPEED_LABELS[speed] ?? 'On');
+    for (const b of this.speeds) b.style.display = single ? 'none' : '';
 
     const waterState = !this.waterKnown ? 'Unavailable' : low.length ? 'Refill needed' : 'OK';
     this.mark('water', low.length ? 'refill' : this.waterKnown ? 'ready' : 'inactive', `Water: ${waterState}`);
