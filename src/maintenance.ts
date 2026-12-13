@@ -1,6 +1,7 @@
 import { el, icon, button, moreInfo, setText, setAttr, loadPrefs, savePrefs, type Hass, type Entity } from './types';
 import css from './maintenance.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
+import { onPillPicks, picked, pillPicks, readPillPicks, savePillPicks } from './pill-picks';
 
 /**
  * Maintenance card: everything in the house that wears out, runs low or wants attention, in one place.
@@ -168,6 +169,8 @@ interface Item {
   extra?: Action;
   /** A mode is on: the row keeps its buttons showing. */
   active?: boolean;
+  /** The task's own `pill: true`: picked for Happening now until picks are saved in the settings. */
+  pill?: boolean;
   progress?: number;
   area?: string;
   /** Shown instead of the percentage (the salt sensor's Full / Low / Empty). */
@@ -183,7 +186,7 @@ const START_MS = 60000;
 const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 const SPRING = 'cubic-bezier(.34, 1.56, .64, 1)';
 const LIST_GAP = 6;
-interface RowNodes { main: HTMLButtonElement; glyph: HTMLElement; title: HTMLElement; sub: HTMLElement; subStem: HTMLElement; subNum: HTMLElement; meter: HTMLElement; fill: HTMLElement; value: HTMLElement; action: HTMLButtonElement; label: HTMLElement; extra: HTMLButtonElement; extraLabel: HTMLElement; item?: Item; }
+interface RowNodes { main: HTMLButtonElement; pick: HTMLElement; glyph: HTMLElement; title: HTMLElement; sub: HTMLElement; subStem: HTMLElement; subNum: HTMLElement; meter: HTMLElement; fill: HTMLElement; value: HTMLElement; action: HTMLButtonElement; label: HTMLElement; extra: HTMLButtonElement; extraLabel: HTMLElement; item?: Item; }
 interface Entry { id: string; build: () => HTMLElement; patch: (li: HTMLElement) => void; }
 
 const PART = /(filter|brush|_ink$|toner|salt|rinse_aid|twindos|detergent|mop|scale_inhibitor|descal|consumable|dust_bag|drum|_tank_left$)/;
@@ -244,6 +247,11 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
   private prefs = loadPrefs(PREFS);
   private sheet?: HTMLDialogElement;
   private tick?: ReturnType<typeof setInterval>;
+  /** While picking pills for Happening now: the rows ticked so far (saved only with Save). */
+  private picking?: Set<string>;
+  private pickSaving = false;
+  private pickError = '';
+  private unPicks?: () => void;
 
   static get observedAttributes() { return ['appearance']; }
   attributeChangedCallback() { this.applyAppearance(); }
@@ -254,10 +262,25 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     this.build();
     this.update();
   }
-  set hass(value: Hass) { this.data = value; this.update(); }
+  set hass(value: Hass) { this.data = value; if (pillPicks() === undefined) void readPillPicks(value); this.update(); }
   get hass() { return this.data as Hass; }
-  connectedCallback() { this.build(); this.update(); this.tick = setInterval(() => this.update(), 10 * 60000); }
-  disconnectedCallback() { if (this.tick) clearInterval(this.tick); if (this.armTimer) clearTimeout(this.armTimer); }
+  connectedCallback() {
+    this.build();
+    this.unPicks?.();
+    this.unPicks = onPillPicks(() => this.update());
+    // Picks saved on another device show up when the card comes back, and every ten minutes.
+    void readPillPicks(this.data, true);
+    this.update();
+    this.tick = setInterval(() => { void readPillPicks(this.data, true); this.update(); }, 10 * 60000);
+  }
+  disconnectedCallback() { if (this.tick) clearInterval(this.tick); if (this.armTimer) clearTimeout(this.armTimer); this.unPicks?.(); this.unPicks = undefined; }
+
+  /** What needs attention and is picked for Happening now (the home card shows them as pills). */
+  attentionItems(): { id: string; title: string; device: string; detail: string; icon: string; due?: number; kind: string }[] {
+    if (!this.data) return [];
+    this.discover();
+    return this.items().filter(i => i.severity === 'urgent' && picked(i.id, !!i.pill)).map(({ id, title, device, detail, icon, due, kind }) => ({ id, title, device, detail, icon, due, kind }));
+  }
   getCardSize() { return 5; }
   getGridOptions() { const size = 1 + Number(this.shows('soon')) + Number(this.shows('fine')); return { columns: size * 4, rows: 5, min_columns: 4, min_rows: 4 }; }
 
@@ -272,10 +295,10 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     }
   }
 
-  /** Which columns are on: Needs attention always, Coming up and All good unless turned off in the settings. */
-  private shows(column: 'soon' | 'fine') { return this.prefs[column] !== '0'; }
+  /** Which columns are on: Needs attention always, Coming up and All good unless turned off in the settings (all of them while picking pills). */
+  private shows(column: 'soon' | 'fine') { return !!this.picking || this.prefs[column] !== '0'; }
   /** Coming up without a column of its own, stacked under Needs attention: the card keeps its width. */
-  private stacked() { return !this.shows('soon') && this.prefs.stack === '1'; }
+  private stacked() { return !this.picking && !this.shows('soon') && this.prefs.stack === '1'; }
 
   private build() {
     if (this.nodes.card) return;
@@ -292,7 +315,24 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     this.nodes.statusText = el('span');
     status.append(this.nodes.dot, this.nodes.statusText);
     titles.append(this.nodes.name, status);
-    head.append(titles, button('Maintenance settings', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings'));
+    // While picking pills: what it is for, Cancel and Save, in place of the settings button.
+    const pickBar = el('div', 'pick-bar');
+    this.nodes.pickNote = el('span', 'pick-note');
+    const cancel = el('button', 'action') as HTMLButtonElement;
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => { this.picking = undefined; this.pickError = ''; this.update(); });
+    const save = el('button', 'action save') as HTMLButtonElement;
+    save.type = 'button';
+    save.textContent = 'Save';
+    save.addEventListener('click', () => void this.savePicks());
+    this.nodes.pickSave = save;
+    pickBar.append(this.nodes.pickNote, cancel, save);
+    pickBar.hidden = true;
+    this.nodes.pickBar = pickBar;
+    const settings = button('Maintenance settings', 'mdi:dots-horizontal', () => this.openSettings(), 'icon-button settings');
+    this.nodes.settings = settings;
+    head.append(titles, pickBar, settings);
 
     const body = el('div', 'columns');
     // Keep in mind is no column of its own: it sits in the first column, under Needs attention (and Coming up when stacked).
@@ -376,7 +416,17 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     stackRow.append(stackText, stack);
     // Right after the Coming up row, which it belongs to.
     rows.insertBefore(stackRow, rows.children[2] ?? null);
-    sheet.append(rows, el('p', 'sheet-note', 'One column makes a small card, all three a full-width strip. Saved in this browser.'));
+    // Pills: a button that puts a checkbox on every row, to pick which ones also show in Happening now.
+    const pillRow = el('div', 'sheet-row');
+    const pillText = el('span', 'sheet-text');
+    pillText.append(el('span', 'sheet-title', 'Pills in Happening now'), el('span', 'sheet-sub', 'Pick the rows that also show there while they need attention'));
+    const choose = el('button', 'action') as HTMLButtonElement;
+    choose.type = 'button';
+    choose.textContent = 'Choose';
+    choose.addEventListener('click', () => { sheet.close(); this.startPicking(); });
+    pillRow.append(pillText, choose);
+    rows.append(pillRow);
+    sheet.append(rows, el('p', 'sheet-note', 'One column makes a small card, all three a full-width strip. Columns are saved in this browser; pills for your Home Assistant user, on every device.'));
     // A click on the backdrop closes the sheet.
     sheet.addEventListener('click', e => {
       if (e.target !== sheet) return;
@@ -388,6 +438,33 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
   }
 
   private openSettings() { this.update(); this.sheet?.showModal(); }
+
+  /** Checkboxes on every row, ticked for what is picked now (each task's own `pill` until picks were saved). */
+  private startPicking() {
+    if (!this.data) return;
+    this.picking = new Set(this.items().filter(i => picked(i.id, !!i.pill)).map(i => i.id));
+    this.pickError = '';
+    this.update();
+  }
+
+  private async savePicks() {
+    if (!this.picking || !this.data || this.pickSaving) return;
+    // Rows that aren't on the card right now (a bin whose pickup has passed) keep what they had.
+    const shown = new Set(this.items().map(i => i.id));
+    const before = pillPicks() ?? (this.config.tasks ?? []).filter(t => t.pill).map(t => t.next ?? t.last_done ?? '');
+    const keep = before.filter(id => id && !shown.has(id));
+    this.pickSaving = true;
+    this.pickError = '';
+    this.update();
+    try {
+      await savePillPicks(this.data, [...this.picking, ...keep]);
+      this.picking = undefined;
+    } catch {
+      this.pickError = "Couldn't save. Try again";
+    }
+    this.pickSaving = false;
+    this.update();
+  }
 
   private excluded(id: string) {
     return (this.config.exclude ?? []).some(p => (p.endsWith('*') ? id.startsWith(p.slice(0, -1)) : id === p));
@@ -452,7 +529,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     const date = entityDate(e);
     const icon = t.icon ?? 'mdi:trash-can-outline';
     const word = t.next_label ?? 'Due';
-    if (!date) return { id: t.next!, kind: 'task', severity: 'ok', icon, title: t.name, device: t.device ?? '', detail: e ? 'No date yet' : 'Unavailable' };
+    if (!date) return { id: t.next!, pill: !!t.pill, kind: 'task', severity: 'ok', icon, title: t.name, device: t.device ?? '', detail: e ? 'No date yet' : 'Unavailable' };
     const now = new Date();
     const d = Math.round((date.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
     if (d < 0) return undefined;
@@ -461,7 +538,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     const locale = this.data?.locale?.language || undefined;
     const weekday = date.toLocaleDateString(locale, { weekday: 'long' });
     const when = d === 0 ? 'today' : d === 1 ? 'tomorrow' : d < 7 ? weekday : d === 7 ? `next ${weekday}` : `in ${d} days`;
-    return { id: t.next!, kind: 'task', severity, icon, title: t.name, device: t.device ?? '', detail: `${word} ${when}`, valueText: `${d} d`, due: d };
+    return { id: t.next!, pill: !!t.pill, kind: 'task', severity, icon, title: t.name, device: t.device ?? '', detail: `${word} ${when}`, valueText: `${d} d`, due: d };
   }
 
   private items(): Item[] {
@@ -617,7 +694,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       // A task done in a mode can only be finished in it: Done shows once the mode is on, the mode button before that.
       const finish = t.mode && !moding ? undefined : done;
       if (!due) {
-        out.push({ id: last, kind: 'task', severity: moding ? 'urgent' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: finish, extra: modeButton, active: moding });
+        out.push({ id: last, pill: !!t.pill, kind: 'task', severity: moding ? 'urgent' : 'soon', icon: moding ? 'mdi:wrench-clock' : t.icon ?? 'mdi:calendar-check-outline', title: t.name, device: t.device ?? '', detail: moding ? modeLine : 'Not done yet', action: finish, extra: modeButton, active: moding });
         continue;
       }
       const d = due.days;
@@ -654,7 +731,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         icon_ = raining ? (t.rain_icon ?? 'mdi:weather-rainy') : (t.off_icon ?? icon_);
       }
       out.push({
-        id: last, kind: 'task', severity, icon: icon_, title: t.name,
+        id: last, pill: !!t.pill, kind: 'task', severity, icon: icon_, title: t.name,
         device: t.device ?? `Every ${every === 7 ? 'week' : every === 1 ? 'day' : `${every} days`}`, detail,
         // How much of the interval is left, as a bar: full the day it was done, empty the day it is due.
         // Once due the bar is gone: the line says it, and the words get the room.
@@ -889,7 +966,16 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     const li = el('li', 'item');
     const main = el('button', 'item-main') as HTMLButtonElement;
     main.type = 'button';
-    main.addEventListener('click', () => { const it = this.rows.get(li)?.item; if (it) moreInfo(this, it.id); });
+    main.addEventListener('click', () => {
+      const it = this.rows.get(li)?.item;
+      if (!it) return;
+      // Picking pills: a tap ticks the row instead of opening it.
+      if (this.picking) { if (!this.picking.delete(it.id)) this.picking.add(it.id); this.update(); return; }
+      moreInfo(this, it.id);
+    });
+    const pick = el('span', 'pick');
+    pick.append(icon('mdi:check'));
+    pick.hidden = true;
     const glyphBox = el('span', 'item-icon');
     glyphBox.append(icon('mdi:cog-outline'));
     const text = el('span', 'item-text');
@@ -906,7 +992,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     bar.append(fill);
     const value = el('span', 'value');
     meter.append(bar, value);
-    main.append(glyphBox, text, meter);
+    main.append(pick, glyphBox, text, meter);
     const action = el('button', 'action') as HTMLButtonElement;
     action.type = 'button';
     const label = el('span', 'action-label');
@@ -919,7 +1005,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     extra.addEventListener('click', () => { const it = this.rows.get(li)?.item; if (it) void this.actExtra(it); });
     li.append(main, extra, action);
     meter.hidden = action.hidden = extra.hidden = true;
-    this.rows.set(li, { main, glyph: glyphBox, title, sub, subStem, subNum, meter, fill, value, action, label, extra, extraLabel });
+    this.rows.set(li, { main, pick, glyph: glyphBox, title, sub, subStem, subNum, meter, fill, value, action, label, extra, extraLabel });
     return li;
   }
 
@@ -928,6 +1014,12 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     r.item = item;
     const cls = `item ${item.severity} kind-${item.kind}${item.active ? ' active' : ''}`;
     if (li.className !== cls) li.className = cls;
+    // Picking pills: a checkbox before the icon, and the row is the checkbox.
+    const on = !!this.picking?.has(item.id);
+    if (r.pick.hidden !== !this.picking) r.pick.hidden = !this.picking;
+    r.pick.classList.toggle('on', on);
+    if (this.picking) { setAttr(r.main, 'role', 'checkbox'); setAttr(r.main, 'aria-checked', String(on)); }
+    else if (r.main.hasAttribute('role')) { r.main.removeAttribute('role'); r.main.removeAttribute('aria-checked'); }
     this.swapIcon(r.glyph, item.icon);
     this.swap(r.title, item.title);
     const line = [item.device, item.detail].filter(Boolean).join(' · ');
@@ -961,7 +1053,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       setAttr(r.action, 'aria-label', armed ? `Confirm: ${item.action.label} ${item.title}` : `${item.action.label}: ${item.title}`);
       this.swap(r.label, starting ? 'Starting…' : busy ? 'Sent' : armed ? 'Confirm' : item.action.label, r.action);
     }
-    this.reveal(r.action, !!item.action);
+    this.reveal(r.action, !!item.action && !this.picking);
 
     // The mode's button, before the action.
     if (item.extra) {
@@ -971,7 +1063,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       // While it is being sent, say so: switching a machine on through its cloud can take a few seconds.
       this.swap(r.extraLabel, busy ? 'Starting…' : item.extra.label, r.extra);
     }
-    this.reveal(r.extra, !!item.extra);
+    this.reveal(r.extra, !!item.extra && !this.picking);
   }
 
   private itemEntry(item: Item): Entry { return { id: item.id, build: () => this.buildRow(), patch: li => this.patchRow(li, item) }; }
@@ -1023,6 +1115,14 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     const n = this.nodes;
     this.discover();
     setText(n.name, this.config.name || 'Maintenance');
+    const picking = !!this.picking;
+    if (n.card.hasAttribute('data-picking') !== picking) n.card.toggleAttribute('data-picking', picking);
+    if (n.pickBar.hidden !== !picking) n.pickBar.hidden = !picking;
+    if (n.settings.hidden !== picking) n.settings.hidden = picking;
+    setText(n.pickNote, this.pickError || (picking ? `${this.picking!.size} picked for Happening now` : ''));
+    n.pickNote.classList.toggle('error', !!this.pickError);
+    setText(n.pickSave, this.pickSaving ? 'Saving…' : 'Save');
+    (n.pickSave as HTMLButtonElement).disabled = this.pickSaving;
 
     const showSoon = this.shows('soon'), showFine = this.shows('fine'), stacked = this.stacked();
     const size = String(1 + Number(showSoon) + Number(showFine));
@@ -1079,7 +1179,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     const beside = Math.max(first, showSoon && !stacked ? soon.length || 1 : 0);
     const limit = Math.max(3, beside);
     const open = this.prefs.open === '1';
-    const folds = ok.length > limit + 1;
+    const folds = !this.picking && ok.length > limit + 1;
     const shown = folds && !open ? ok.slice(0, limit) : ok;
     this.reconcile(n.fineList, ok.length
       ? [...shown.map(i => this.itemEntry(i)), ...(folds ? [this.moreEntry(ok.length - limit, open)] : [])]
