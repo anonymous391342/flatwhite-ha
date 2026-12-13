@@ -87,7 +87,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .dock, .rail { box-shadow: inset 0 0 0 1px var(--rim-low), inset 0 0 22px var(--thick), calc(var(--sx, 0) * 4px * var(--len, 1)) calc(var(--sy, 1) * 4px * var(--len, 1) + 3px * var(--lift, 1)) 8px -2px var(--contact), calc(var(--sx, 0) * 30px * var(--len, 1)) calc(var(--sy, 1) * 30px * var(--len, 1) + 26px * var(--lift, 1)) 60px -16px var(--drop); }
 
 /* ---------- Rail (appearance + backdrop) ---------- */
-.rail { position: sticky; top: 24px; align-self: start; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 9px; border-radius: 999px; }
+/* Above the cards, so their shadows pass under it; below the header (33), dock (32) and edit layer (31). */
+.rail { position: sticky; top: 24px; z-index: 30; align-self: start; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 9px; border-radius: 999px; }
 .rail-divider { width: 22px; height: 1px; background: var(--rim-low); margin: 2px 0; }
 .theme-button {
   width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
