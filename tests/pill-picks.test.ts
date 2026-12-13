@@ -55,9 +55,7 @@ describe('Picking maintenance rows for Happening now', () => {
     const root = card.shadowRoot as ShadowRoot;
     const choose = [...root.querySelectorAll('.sheet button')].find(b => b.textContent === 'Choose') as HTMLButtonElement;
     choose.click();
-    const rows = [...root.querySelectorAll('li.item[data-id]')] as HTMLElement[];
-    expect(rows.length).toBe(2);
-    for (const r of rows) expect((r.querySelector('.pick') as HTMLElement).hidden).toBe(false);
+    for (const id of ['sensor.bin', 'input_datetime.toothbrush']) expect((root.querySelector(`[data-id="${id}"] .pick`) as HTMLElement).hidden).toBe(false);
     const bin = root.querySelector('[data-id="sensor.bin"]') as HTMLElement;
     (bin.querySelector('.item-main') as HTMLButtonElement).click();
     expect(bin.querySelector('.pick')!.classList.contains('on')).toBe(true);

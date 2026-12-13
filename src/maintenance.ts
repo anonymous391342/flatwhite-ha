@@ -885,7 +885,8 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
   private reveal(e: HTMLElement, on: boolean) {
     const shown = !e.hidden && !this.hiding.has(e);
     if (on === shown) return;
-    for (const a of e.getAnimations()) a.cancel();
+    // Cancelling rejects an animation's `finished`; nothing waits on it here.
+    for (const a of e.getAnimations()) { a.finished.catch(() => {}); a.cancel(); }
     this.hiding.delete(e);
     if (!this.moving || !e.isConnected) { e.hidden = !on; return; }
     if (on) {
