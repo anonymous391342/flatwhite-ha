@@ -74,7 +74,8 @@ function read(get: Get, p: string): Snapshot {
     finish,
     door: door === 'on' ? 'open' : door === 'off' ? 'closed' : '',
     problem: get(`binary_sensor.${p}_problem`)?.state === 'on',
-    phases: running
+    // Also after the programme ends while Anti-crease runs (Miele reports it as finished), until the door is opened.
+    phases: running || (op === 'finished' && phase === 'anti_crease')
       ? phaseSegments(WASHER_PHASES, get, {
         programme: program, phase, phaseSince: since ? new Date(since) : undefined,
         elapsed: Number.isFinite(elapsed) ? elapsed : 0, finish,
@@ -91,7 +92,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
   private nodes: Record<string, HTMLElement> = {};
   private dots: { key: string; level: string; dot: HTMLElement; text: HTMLElement; item: HTMLElement; fallback: string }[] = [];
   private inputs: Record<string, HTMLInputElement> = {};
-  private drawPhases?: (segments: PhaseSegment[]) => void;
+  private drawPhases?: (segments: PhaseSegment[], endText?: string) => void;
   private sheet?: HTMLDialogElement;
   private sizeInput?: HTMLInputElement;
   /** Running, or finished and waiting to be unloaded: the Appliances card's switch marks the washer with a dot. */
@@ -293,13 +294,15 @@ export class FlatwhiteWasherCard extends HTMLElement {
 
     // Without Home Assistant the state is stale; with it, an unavailable machine is offline.
     const label = !live ? 'Unavailable' : s.op === 'unavailable' ? 'Offline' : STATE[s.op] ?? titleCase(s.op);
-    setText(n.status, [label, running && s.program ? titleCase(s.program) : ''].filter(Boolean).join(' · '));
+    // While running, the status names the current step ("Rinsing · Cottons"), like the dishwasher card; the detail line
+    // below then only has the time, so the step is not shown twice. Paused or delayed keeps its own word.
+    const step = s.op === 'run' && s.phase ? WASHER_PHASES.labels[WASHER_PHASES.map[s.phase]] ?? titleCase(s.phase) : '';
+    setText(n.status, [live && step ? step : label, running && s.program ? titleCase(s.program) : ''].filter(Boolean).join(' · '));
 
     const minutes = s.finish
       ? Math.max(0, Math.round((s.finish.getTime() - Date.now()) / 60000))
       : s.minutesLeft !== undefined ? Math.max(0, Math.round(s.minutesLeft)) : undefined;
     const parts: string[] = [];
-    if (running && s.phase) parts.push(WASHER_PHASES.labels[WASHER_PHASES.map[s.phase]] ?? titleCase(s.phase));
     if (running && minutes !== undefined) {
       const left = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes} min`;
       const at = s.finish
@@ -315,7 +318,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     n.ring.setAttribute('aria-label', label);
     n.ring.hidden = s.op !== 'finished';
     n.product.style.zoom = String(this.imageScale);
-    this.drawPhases?.(s.phases);
+    this.drawPhases?.(s.phases, WASHER_PHASES.tail?.endText);
 
     const chip = s.problem ? 'Check the machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';
     setText(n.chip, chip);
