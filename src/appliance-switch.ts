@@ -29,10 +29,9 @@ export const SWITCH_CSS = `
 }
 .appliance-switch button + button { margin-left: 2px; }
 .appliance-switch ha-icon { --mdc-icon-size: 18px; }
-/* The selected machine: the coffee card's red (coffee.css --brand) with a white icon, flat like the fan card's selection. */
-.light .appliance-switch { --pick: #ae2226; }
-.dark .appliance-switch { --pick: #951717; }
-.appliance-switch .tab.selected { background: var(--pick, #ae2226); color: #fff; }
+/* The selected machine: Miele's brand red (the logo's red, #8C0014) with a white icon, flat like the fan card's selection. */
+.light .appliance-switch, .dark .appliance-switch { --pick: #8c0014; }
+.appliance-switch .tab.selected { background: var(--pick, #8c0014); color: #fff; }
 /* A dot on a machine that is running or waiting to be unloaded, so the other one shows without switching to it. */
 .appliance-switch .run { position: absolute; top: 5px; left: calc(50% + 6px); width: 6px; height: 6px; border-radius: 50%; background: var(--water); box-shadow: 0 0 0 2px var(--switch-well); }
 .appliance-switch .tab:not(.active) .run { display: none; }

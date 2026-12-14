@@ -4,6 +4,7 @@ import css from './washer.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
 import { MIELE_STATE, STATE, RUNNING, num, clamp, parseDate, titleCase, dotCss, textField } from './miele';
+import { WASHER_PHASES, PHASE_CSS, phaseBar, phaseSegments, type PhaseSegment } from './phases';
 
 /**
  * Washing machine card for Miele@home. Status only: the Miele integration has no start control,
@@ -46,6 +47,8 @@ interface Snapshot {
   finish?: Date;
   door: 'open' | 'closed' | '';
   problem: boolean;
+  /** The programme's steps for the phase bar, [] when idle. */
+  phases: PhaseSegment[];
 }
 
 function read(get: Get, p: string): Snapshot {
@@ -60,15 +63,23 @@ function read(get: Get, p: string): Snapshot {
   const elapsed = num(get(`sensor.${p}_elapsed_time`)?.state);
   const hasTimes = Number.isFinite(remaining) && Number.isFinite(elapsed) && elapsed + remaining > 0;
   const door = get(`binary_sensor.${p}_door`)?.state;
+  const finish = parseDate(get(`sensor.${p}_finish`)?.state);
+  const since = get(`sensor.${p}_programme_phase`)?.last_changed;
   return {
     op,
     program,
     phase: phase === 'unknown' || phase === 'no_program' ? '' : phase,
     progress: hasTimes ? clamp((elapsed / (elapsed + remaining)) * 100) : running ? 0 : op === 'finished' ? 100 : NaN,
     minutesLeft: Number.isFinite(remaining) ? remaining : undefined,
-    finish: parseDate(get(`sensor.${p}_finish`)?.state),
+    finish,
     door: door === 'on' ? 'open' : door === 'off' ? 'closed' : '',
     problem: get(`binary_sensor.${p}_problem`)?.state === 'on',
+    phases: running
+      ? phaseSegments(WASHER_PHASES, get, {
+        programme: program, phase, phaseSince: since ? new Date(since) : undefined,
+        elapsed: Number.isFinite(elapsed) ? elapsed : 0, finish,
+      })
+      : [],
   };
 }
 
@@ -80,6 +91,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
   private nodes: Record<string, HTMLElement> = {};
   private dots: { key: string; level: string; dot: HTMLElement; text: HTMLElement; item: HTMLElement; fallback: string }[] = [];
   private inputs: Record<string, HTMLInputElement> = {};
+  private drawPhases?: (segments: PhaseSegment[]) => void;
   private sheet?: HTMLDialogElement;
   private sizeInput?: HTMLInputElement;
   /** Running, or finished and waiting to be unloaded: the Appliances card's switch marks the washer with a dot. */
@@ -119,7 +131,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
   private build() {
     if (this.nodes.card || !this.config.prefix) return;
     const style = el('style');
-    style.textContent = css + glass + dotCss('washer') + SWITCH_CSS;
+    style.textContent = css + glass + dotCss('washer') + PHASE_CSS + `.washer { grid-template-rows: auto minmax(96px, 1fr) auto auto; }` + SWITCH_CSS;
     const card = el('article', 'washer light');
     this.nodes.card = card;
 
@@ -133,8 +145,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
     const doneIcon = icon('mdi:check');
     doneIcon.classList.add('done-icon');
     ringIcon.append(washIcon, doneIcon);
-    this.nodes.percent = el('span', 'ring-percent');
-    ring.append(ringIcon, this.nodes.percent);
+    ring.append(ringIcon);
 
     const titles = el('div', 'titles');
     this.nodes.name = el('h2');
@@ -156,6 +167,11 @@ export class FlatwhiteWasherCard extends HTMLElement {
     bindPhoto(product, photoUrl('washing-machine.webp'), glyph);
     this.nodes.product = product;
     stage.append(product, glyph);
+
+    // Programme steps under the photo while a programme runs.
+    const bar = phaseBar();
+    this.drawPhases = bar.draw;
+    this.nodes.phases = bar.root;
 
     const footer = el('footer', 'consumables');
     this.nodes.footer = footer;
@@ -220,7 +236,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
       if (m.clientX < r.left || m.clientX > r.right || m.clientY < r.top || m.clientY > r.bottom) sheet.close();
     });
 
-    card.append(header, stage, footer, sheet);
+    card.append(header, stage, this.nodes.phases, footer, sheet);
     this.root.replaceChildren(style, card);
     this.applyAppearance();
   }
@@ -283,7 +299,7 @@ export class FlatwhiteWasherCard extends HTMLElement {
       ? Math.max(0, Math.round((s.finish.getTime() - Date.now()) / 60000))
       : s.minutesLeft !== undefined ? Math.max(0, Math.round(s.minutesLeft)) : undefined;
     const parts: string[] = [];
-    if (running && s.phase) parts.push(titleCase(s.phase));
+    if (running && s.phase) parts.push(WASHER_PHASES.labels[WASHER_PHASES.map[s.phase]] ?? titleCase(s.phase));
     if (running && minutes !== undefined) {
       const left = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes} min`;
       const at = s.finish
@@ -295,13 +311,11 @@ export class FlatwhiteWasherCard extends HTMLElement {
     setText(n.detail, parts.join(' · '));
     n.detail.hidden = !parts.length;
 
-    const pct = Number.isNaN(s.progress) ? 0 : s.progress;
-    n.ring.style.setProperty('--p', String(pct));
-    n.ring.classList.toggle('show-percent', running && !Number.isNaN(s.progress));
-    setText(n.percent, `${Math.round(pct)}%`);
-    n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : label);
-    n.ring.hidden = !running && s.op !== 'finished';
+    // The ring only shows the green check of a finished run; while running the phase bar shows progress.
+    n.ring.setAttribute('aria-label', label);
+    n.ring.hidden = s.op !== 'finished';
     n.product.style.zoom = String(this.imageScale);
+    this.drawPhases?.(s.phases);
 
     const chip = s.problem ? 'Check the machine' : s.door === 'open' ? 'Door open' : s.door === 'closed' ? 'Door closed' : '';
     setText(n.chip, chip);

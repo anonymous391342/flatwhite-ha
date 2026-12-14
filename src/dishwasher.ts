@@ -4,6 +4,7 @@ import css from './dishwasher.css' with { type: 'text' };
 import glass from './glass.css' with { type: 'text' };
 import { photo as photoUrl, bindPhoto } from './photos';
 import { MIELE_STATE, STATE, RUNNING, num, clamp, parseDate, titleCase, dotCss, textField } from './miele';
+import { DISHWASHER_PHASES, PHASE_CSS, phaseBar, phaseSegments, type PhaseSegment } from './phases';
 
 /**
  * Dishwasher card for Home Connect (Bosch / Siemens / Neff) and Miele@home dishwashers:
@@ -74,8 +75,11 @@ interface Snapshot {
   rinseOnly?: boolean;
   /** Current programme phase, e.g. "drying". Miele only, empty when idle or unknown. */
   phase?: string;
-  /** Miele only: Intensive zone is inferred from a run longer than INTENSIVE_ZONE_MIN_TOTAL. */
+  /** Miele only: Intensive zone, from the Live Activity automation's helper (decided in the first minutes of a run),
+   * else inferred from a run longer than INTENSIVE_ZONE_MIN_TOTAL. */
   intensiveZone?: boolean;
+  /** Miele only: the programme's steps for the phase bar, [] when idle. */
+  phases?: PhaseSegment[];
 }
 
 function homeConnect(get: Get, p: string): Snapshot {
@@ -112,6 +116,9 @@ function miele(get: Get, p: string): Snapshot {
   const door = get(`binary_sensor.${p}_door`);
   const phaseRaw = get(`sensor.${p}_programme_phase`)?.state ?? '';
   const phase = running && phaseRaw !== 'unknown' && phaseRaw !== 'no_program' ? phaseRaw : '';
+  const zone = get(DISHWASHER_PHASES.zone!)?.state;
+  const finish = parseDate(get(`sensor.${p}_finish`)?.state);
+  const since = get(`sensor.${p}_programme_phase`)?.last_changed;
   return {
     op,
     phase,
@@ -119,13 +126,19 @@ function miele(get: Get, p: string): Snapshot {
     selected: '',
     active: running ? program : '',
     progress: hasTimes ? clamp((elapsed / (elapsed + remaining)) * 100) : running ? 0 : op === 'finished' ? 100 : NaN,
-    finish: parseDate(get(`sensor.${p}_finish`)?.state),
+    finish,
     minutesLeft: Number.isFinite(remaining) ? remaining : undefined,
     door: door?.state === 'on' ? 'open' : door?.state === 'off' ? 'closed' : '',
     remote: get(`binary_sensor.${p}_mobile_start`)?.state === 'on',
     controls: false,
     rinseOnly: NO_UNLOAD_PROGRAMS.has(program) && elapsed < 15,
-    intensiveZone: running && hasTimes && elapsed + remaining > INTENSIVE_ZONE_MIN_TOTAL,
+    intensiveZone: running && (zone === 'on' || zone === 'off' ? zone === 'on' : hasTimes && elapsed + remaining > INTENSIVE_ZONE_MIN_TOTAL),
+    phases: running
+      ? phaseSegments(DISHWASHER_PHASES, get, {
+        programme: program, phase, phaseSince: since ? new Date(since) : undefined,
+        elapsed: Number.isFinite(elapsed) ? elapsed : 0, finish,
+      })
+      : [],
   };
 }
 
@@ -138,6 +151,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private optionButtons: { key: string; button: HTMLButtonElement }[] = [];
   private consumableNodes: { key: string; item: HTMLElement; dot: HTMLElement }[] = [];
   private inputs: Record<string, HTMLInputElement> = {};
+  private drawPhases?: (segments: PhaseSegment[]) => void;
   private sheet?: HTMLDialogElement;
   private sizeInput?: HTMLInputElement;
   private busy = false;
@@ -190,7 +204,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
   private build() {
     if (this.nodes.card || !this.config.prefix) return;
     const style = el('style');
-    style.textContent = css + glass + dotCss('dishwasher') + `.dishwasher.miele { grid-template-rows: auto minmax(100px, 1fr) auto; }` + SWITCH_CSS;
+    style.textContent = css + glass + dotCss('dishwasher') + `.dishwasher.miele { grid-template-rows: auto minmax(100px, 1fr) auto auto; }` + PHASE_CSS + SWITCH_CSS;
     const card = el('article', 'dishwasher light');
     this.nodes.card = card;
 
@@ -227,6 +241,11 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     this.nodes.product = product;
     product.alt = '';
     stage.append(product, glyph);
+
+    // Miele: programme steps under the photo while a programme runs.
+    const bar = phaseBar();
+    this.drawPhases = bar.draw;
+    this.nodes.phases = bar.root;
 
     this.nodes.programs = el('div', 'programs');
     this.nodes.programs.setAttribute('role', 'radiogroup');
@@ -310,7 +329,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
       if (m.clientX < r.left || m.clientX > r.right || m.clientY < r.top || m.clientY > r.bottom) sheet.close();
     });
 
-    card.append(head, stage, this.nodes.programs, options, actions, footer, this.nodes.error, sheet);
+    card.append(head, stage, this.nodes.phases, this.nodes.programs, options, actions, footer, this.nodes.error, sheet);
     this.root.replaceChildren(style, card);
     this.applyAppearance();
   }
@@ -430,7 +449,7 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     setText(n.status, [
       // Without Home Assistant the state is stale; with it, an unavailable machine is offline (Home Connect
       // dishwashers drop off Wi-Fi when switched off).
-      !live ? 'Unavailable' : running && s.phase ? titleCase(s.phase) : STATE[s.op] ?? (s.op === 'unavailable' ? 'Offline' : s.op),
+      !live ? 'Unavailable' : running && s.phase ? DISHWASHER_PHASES.labels[DISHWASHER_PHASES.map[s.phase]] ?? titleCase(s.phase) : STATE[s.op] ?? (s.op === 'unavailable' ? 'Offline' : s.op),
       running && s.active ? programName(s.active) : '',
       running && s.intensiveZone ? 'Intensive zone' : '',
     ].filter(Boolean).join(' · '));
@@ -467,10 +486,13 @@ export class FlatwhiteDishwasherCard extends HTMLElement {
     const pct = Number.isNaN(s.progress) ? 0 : s.progress;
     n.ring.style.setProperty('--p', String(pct));
     n.ring.classList.toggle('show-percent', running && !Number.isNaN(s.progress));
-    n.ring.hidden = !running && s.op !== 'finished';
+    // Miele: no percentage ring while running, the phase bar shows progress. Home Connect has no phase bar, so it keeps the ring.
+    // Both keep the green check for a finished run.
+    n.ring.hidden = s.op !== 'finished' && !(running && !s.phases?.length);
     setText(n.percent, `${Math.round(pct)}%`);
     n.ring.setAttribute('aria-label', running ? `${Math.round(pct)}% done` : STATE[s.op] ?? s.op);
     n.product.style.zoom = String(this.imageScale);
+    this.drawPhases?.(s.phases ?? []);
 
     setText(n.door, s.door === 'open' ? 'Door open' : s.door === 'locked' ? 'Locked' : s.door === 'closed' ? 'Door closed' : '');
     n.door.hidden = !n.door.textContent;

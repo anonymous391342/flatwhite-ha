@@ -54,19 +54,13 @@ h2 { grid-column: 2; grid-row: 1; margin: 0; font-size: 22px; font-weight: 650; 
 .product-fallback ha-icon { --mdc-icon-size: 88px; }
 
 .ring {
-  --p: 0;
   grid-column: 1; grid-row: 1 / span 4; align-self: start;
   width: 64px; height: 64px; flex: none; border-radius: 50%; position: relative;
   display: grid; place-items: center;
-  background: conic-gradient(var(--water) calc(var(--p) * 1%), var(--track) 0);
-  transition: background .6s ease;
-}
+  }
 .ring::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--raised); }
-.ring-icon, .ring-percent { position: relative; z-index: 1; }
+.ring-icon { position: relative; z-index: 1; }
 .ring-icon ha-icon { --mdc-icon-size: 26px; color: var(--muted); }
-.ring-percent { display: none; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ring.show-percent .ring-icon { display: none; }
-.ring.show-percent .ring-percent { display: block; }
 /* Finished: green ring with a green checkmark in place of the washing machine icon. */
 .done-icon { display: none; }
 .washer[data-state="finished"] .ring { background: var(--ok); }
