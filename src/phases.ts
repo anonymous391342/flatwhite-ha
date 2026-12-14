@@ -21,6 +21,9 @@ export interface PhaseModel {
   store: string;
   /** Optional input_boolean: when on, "<programme>_zone" is used if it has been learned. */
   zone?: string;
+  /** Optional temperature sensor: timings are learned per "<programme>_<temperature>"; a temperature not learned yet
+   *  uses the average of the programme's other temperatures. */
+  temperature?: string;
   /** Fallback when a programme is not learned: fixed minutes for some programmes (same length as `steps`)... */
   fixed: Record<string, number[]>;
   /** ...and proportions of the total run for all the others. */
@@ -42,7 +45,8 @@ export const WASHER_PHASES: PhaseModel = {
   labels: { main_wash: 'Washing', rinse: 'Rinsing', spin: 'Spinning' },
   map: { pre_wash: 'main_wash', soak: 'main_wash', main_wash: 'main_wash', rinse: 'rinse', drain: 'spin', spin: 'spin', anti_crease: 'spin' },
   store: 'input_text.washing_machine_phase_minutes',
-  fixed: { cottons: [120, 30, 19] },
+  temperature: 'sensor.bathroom_washing_machine_target_temperature',
+  fixed: { cottons: [113, 18, 19] },
   fractions: [0.71, 0.18, 0.11],
 };
 
@@ -56,9 +60,17 @@ export interface PhaseSegment {
 function learned(model: PhaseModel, get: (id: string) => Entity | undefined, programme: string) {
   let store: Record<string, number[]> = {};
   try { store = JSON.parse(get(model.store)?.state || '{}') || {}; } catch { store = {}; }
+  const ok = (l?: number[]) => Array.isArray(l) && l.length === model.steps.length && l.some((m) => m > 0);
   const zone = model.zone && get(model.zone)?.state === 'on';
-  const list = (zone && store[`${programme}_zone`]) || store[programme];
-  return Array.isArray(list) && list.length === model.steps.length && list.some((m) => m > 0) ? list : undefined;
+  if (zone && ok(store[`${programme}_zone`])) return store[`${programme}_zone`];
+  if (model.temperature) {
+    const t = Math.trunc(Number(get(model.temperature)?.state));
+    if (Number.isFinite(t) && t >= 0 && ok(store[`${programme}_${t}`])) return store[`${programme}_${t}`];
+    // A temperature not learned yet: the average of the programme's other temperatures.
+    const others = Object.entries(store).filter(([k, l]) => k.startsWith(`${programme}_`) && ok(l)).map(([, l]) => l);
+    if (others.length) return model.steps.map((_, i) => Math.round(others.reduce((a, l) => a + l[i], 0) / others.length));
+  }
+  return ok(store[programme]) ? store[programme] : undefined;
 }
 
 /**
