@@ -139,7 +139,7 @@ export const PHASE_CSS = `
 /* Finished steps in green, like the Live Activity (#2ba84a), with the same see-through softening. */
 .phase-seg[data-state="done"] > i, .phase-seg[data-final] > i { background: rgba(43, 168, 74, .6); }
 .dark .phase-seg[data-state="done"] > i, .dark .phase-seg[data-final] > i { background: rgba(80, 200, 110, .55); }
-.phase-labels span { padding: 0 6px 0 8px; white-space: nowrap; text-align: center; font-size: 11.5px; color: var(--muted); }
+.phase-labels span { padding: 0 6px 0 9px; white-space: nowrap; text-align: center; font-size: 11.5px; color: var(--muted); }
 .phase-next { margin: 2px 0 0; text-align: center; font-size: 12.5px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
 .phase-labels span[data-state="current"] { color: var(--fg); font-weight: 650; }
 `;
