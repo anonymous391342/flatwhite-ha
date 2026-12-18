@@ -14,6 +14,8 @@ export interface EinkConfig {
   name?: string;
   /** A script (e.g. "script.civitai_random_image") that puts a new random image on the canvas. Adds a Random button when set. */
   random_script?: string;
+  /** A timestamp sensor (e.g. "sensor.canvas_next_change_from") with the earliest time the next presence-triggered image change can happen. Shown under the name when set. */
+  next_change_entity?: string;
 }
 
 /** Battery dot: red below 20%, yellow up to 40%, green above that. */
@@ -147,7 +149,8 @@ export class FlatwhiteEinkCard extends HTMLElement {
     this.nodes.name = el('h2');
     this.nodes.status = el('p', 'status');
     this.nodes.detail = el('p', 'detail');
-    titles.append(this.nodes.name, this.nodes.status, this.nodes.detail);
+    this.nodes.nextChange = el('p', 'detail next-change');
+    titles.append(this.nodes.name, this.nodes.nextChange, this.nodes.status, this.nodes.detail);
     top.append(titles);
     this.nodes.next = el('button', 'next-button');
     (this.nodes.next as HTMLButtonElement).type = 'button';
@@ -523,6 +526,19 @@ export class FlatwhiteEinkCard extends HTMLElement {
     this.nodes.error.hidden = !message;
   }
 
+  /** "Next change from 21:40" from the configured timestamp sensor; empty when not configured or unknown. */
+  private nextChangeText() {
+    const id = this.config.next_change_entity;
+    const value = id ? this.data?.states[id]?.state : undefined;
+    if (!value || value === 'unknown' || value === 'unavailable') return '';
+    const when = new Date(value);
+    if (Number.isNaN(when.getTime())) return '';
+    if (when.getTime() <= Date.now()) return 'Changes on next presence';
+    const time = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const sameDay = when.toDateString() === new Date().toDateString();
+    return `Next change from ${sameDay ? time : `${when.toLocaleDateString([], { weekday: 'short' })} ${time}`}`;
+  }
+
   private update() {
     this.applyAppearance(); // re-check the theme on every update, as the other cards do
     if (!this.nodes.card || !this.data) return;
@@ -543,6 +559,8 @@ export class FlatwhiteEinkCard extends HTMLElement {
     const playlist = media?.attributes.media_playlist as string | undefined;
 
     setText(n.name, this.config.name || 'E-ink canvas');
+    setText(n.nextChange, this.nextChangeText());
+    n.nextChange.hidden = !n.nextChange.textContent;
     const statusText = !live ? 'Home Assistant is disconnected'
       : !available ? 'Unavailable'
       : asleep ? 'Sleeping'
