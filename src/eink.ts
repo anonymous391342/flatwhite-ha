@@ -12,6 +12,8 @@ export interface EinkConfig {
   prefix: string;
   /** Name shown on the card. */
   name?: string;
+  /** A script (e.g. "script.civitai_random_image") that puts a new random image on the canvas. Adds a Random button when set. */
+  random_script?: string;
 }
 
 /** Battery dot: red below 20%, yellow up to 40%, green above that. */
@@ -57,6 +59,8 @@ export class FlatwhiteEinkCard extends HTMLElement {
   private selects: { suffix: string; select: HTMLSelectElement }[] = [];
   private sheet?: HTMLDialogElement;
   private busy = false;
+  /** True while the random-image script is running (it fetches and uploads, so it can take a few seconds). */
+  private fetching = false;
   private armed = '';
   private armTimer?: ReturnType<typeof setTimeout>;
   private advance?: { from: string; timer: ReturnType<typeof setTimeout> };
@@ -173,7 +177,20 @@ export class FlatwhiteEinkCard extends HTMLElement {
     });
     this.nodes.imageMenu = el('div', 'image-menu closed');
     imageControl.append(this.nodes.image);
-    nextWrap.append(imageControl, playlistControl, this.nodes.next);
+    // Random: runs the configured script, which fetches an image and uploads it. Only built when `random_script` is set.
+    if (this.config.random_script) {
+      this.nodes.random = el('button', 'random-button');
+      (this.nodes.random as HTMLButtonElement).type = 'button';
+      this.nodes.random.title = 'Random image';
+      this.nodes.random.setAttribute('aria-label', 'Random image');
+      this.nodes.random.append(icon('mdi:dice-multiple'), el('span', 'random-label', 'Random'));
+      this.nodes.random.addEventListener('click', () => void this.randomPhoto());
+      const randomControl = el('div', 'random-control');
+      randomControl.append(this.nodes.random);
+      nextWrap.append(imageControl, playlistControl, randomControl, this.nodes.next);
+    } else {
+      nextWrap.append(imageControl, playlistControl, this.nodes.next);
+    }
     this.nodes.nextWrap = nextWrap;
     info.append(top, nextWrap);
     // Battery: one dot and a label.
@@ -318,6 +335,25 @@ export class FlatwhiteEinkCard extends HTMLElement {
       }, 20000),
     };
     this.update();
+  }
+
+  /** Random image: runs the script and waits for it to finish. The service call returns once the script has run. */
+  private async randomPhoto() {
+    const script = this.config.random_script;
+    if (!script || this.fetching || this.busy || !this.data) return;
+    this.fetching = true;
+    this.setError('');
+    this.update();
+    try {
+      await this.data.callService('script', script.replace(/^script\./, ''), {});
+    } catch (err) {
+      const message = `Couldn't get a random image: ${(err as Error)?.message || 'try again'}`;
+      this.setError(message);
+      emitError(this, message);
+    } finally {
+      this.fetching = false;
+      this.update();
+    }
   }
 
   private async loadPlaylists() {
@@ -537,7 +573,13 @@ export class FlatwhiteEinkCard extends HTMLElement {
     n.card.classList.toggle('has-controls', showingPhoto);
     n.card.classList.toggle('has-next-now', showNext);
     (n.next as HTMLButtonElement).hidden = !showNext;
-    (n.next as HTMLButtonElement).disabled = this.busy;
+    (n.next as HTMLButtonElement).disabled = this.busy || this.fetching;
+    if (n.random) {
+      (n.random as HTMLButtonElement).disabled = this.busy || this.fetching;
+      n.random.classList.toggle('loading', this.fetching);
+      n.random.parentElement!.hidden = !showingPhoto;
+    }
+    n.card.classList.toggle('has-random', !!n.random && showingPhoto);
     (n.playlist as HTMLButtonElement).disabled = !showingPhoto || this.busy;
     (n.image as HTMLButtonElement).disabled = !showingPhoto || this.busy;
 

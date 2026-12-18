@@ -169,6 +169,19 @@ h2 {
   color: var(--fg);
 }
 .playlist-button ha-icon { --mdc-icon-size: 20px; }
+.random-control { position: relative; flex: 0 0 20%; min-width: 0; height: 44px; }
+.random-button {
+  width: 100%; height: 44px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--well); color: var(--fg);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 0; font-size: 14px; font-weight: 650;
+}
+.random-button ha-icon { --mdc-icon-size: 20px; }
+.random-button:active { background: var(--well); color: var(--fg); }
+.random-button.loading ha-icon { animation: random-spin 1s linear infinite; }
+.random-label { display: none; }
+@keyframes random-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .random-button.loading ha-icon { animation: none; opacity: .5; } }
 .image-control { position: relative; flex: 1; min-width: 0; height: 44px; }
 .image-button {
   width: 100%; height: 44px; border-radius: 999px;
@@ -328,10 +341,10 @@ dialog select {
 
 
 /* Buttons: keep icon and label apart, and let a long label shorten instead of spilling into the icon. */
-.next-button, .playlist-button, .image-button { overflow: hidden; line-height: 1; white-space: nowrap; }
-.next-button ha-icon, .playlist-button ha-icon, .image-button ha-icon { display: block; flex: none; }
+.next-button, .playlist-button, .image-button, .random-button { overflow: hidden; line-height: 1; white-space: nowrap; }
+.next-button ha-icon, .playlist-button ha-icon, .image-button ha-icon, .random-button ha-icon { display: block; flex: none; }
 .next-button span, .playlist-label, .image-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.next-button, .playlist-button, .image-button {
+.next-button, .playlist-button, .image-button, .random-button {
   border: 0;
   box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low);
 }
