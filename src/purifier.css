@@ -7,7 +7,8 @@
   --air-fg: #ffffff;
   --air-glow: rgba(45, 107, 204, .5);
   --brand: #a3321f;
-  --aq-good: #1f7a3d;
+  --aq-best: #2674d9;
+  --aq-good: #278449;
   --aq-fair: #a07410;
   --aq-poor: #b4551a;
   --aq-bad: #a3281f;
@@ -17,6 +18,7 @@
   --air-fg: #ffffff;
   --air-glow: rgba(141, 188, 240, .45);
   --brand: #ff8d7a;
+  --aq-best: #7db6ff;
   --aq-good: #7fd39a;
   --aq-fair: #f1c56f;
   --aq-poor: #ffab6f;
@@ -35,6 +37,57 @@ dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
 .segmented { flex-wrap: nowrap; }
 .control-row { min-width: 0; }
 
+.fan-percentage {
+  align-items: center;
+  gap: 6px;
+}
+/* Both rows share one two-column grid (label, group): the mode group is only as wide as its labels, and the fan slider
+ * takes exactly that width. Both groups are 41px tall (33px segment, 3px padding, 1px border), like the fan card's. */
+.controls { display: grid; grid-template-columns: 1fr max-content; }
+.control-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.control-row > .segmented { height: 41px; }
+/* The slider sits in the same pill as the mode buttons: the filled part is the air accent, the thumb a round knob. */
+.percentage-range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 33px;
+  margin: 0 6px 0 8px;
+  background: transparent;
+  accent-color: var(--air);
+  cursor: pointer;
+}
+.percentage-range:disabled { cursor: default; }
+.percentage-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--air) var(--v, 0%), var(--line) var(--v, 0%));
+}
+.percentage-range::-moz-range-track { height: 6px; border-radius: 3px; background: var(--line); }
+.percentage-range::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--air); }
+.percentage-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--face);
+  box-shadow: 0 0 0 2px var(--air), 0 2px 6px rgba(0, 0, 0, .25);
+}
+.percentage-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--face);
+  box-shadow: 0 0 0 2px var(--air), 0 2px 6px rgba(0, 0, 0, .25);
+}
+/* The reading is a selected segment, like the active mode. */
+.percentage-value { min-width: 48px; font-variant-numeric: tabular-nums; }
+
 /* The fan speed row only exists in Manual. Without it (data-speed=off on the card, set in purifier.ts) the mode row
  * moves down into the speed row's slot, so it sits on the bottom line and the card keeps its height, and the reading
  * and photo move down half as far, so they stay centred between the header and the controls. When Manual comes back,
@@ -47,7 +100,7 @@ dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
 .purifier[data-speed=off] .speed-row { opacity: 0; visibility: hidden; pointer-events: none; }
 /* Always stacked: coffee.css puts the two rows side by side on a wide card, but five named speeds don't fit beside the
  * modes (Turbo ran off the card), so the purifier keeps one row above the other at every width. */
-@container (min-width: 500px) { .controls { grid-template-columns: 1fr; gap: 9px; } }
+@container (min-width: 500px) { .controls { grid-template-columns: 1fr max-content; gap: 9px; } }
 @media (prefers-reduced-motion: no-preference) {
   /* Appearing: the mode row and the reading move up first, then the speed row fades in behind them. */
   .purifier[data-animated] :is(.mode-row, .body) { transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
@@ -64,14 +117,17 @@ dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
 .reading { margin-top: 14px; }
 .unit { font-size: 15px; letter-spacing: 0; margin-left: 5px; }
 
-/* The band bar: Good, Fair, Poor, Very poor. The reading's own band is lit and a needle marks where in it the air sits. */
+/* Five quality zones stay faintly visible as a scale; the reading's own band is fully lit. */
 .quality { position: relative; height: 8px; margin-top: 11px; max-width: 260px; }
-.bands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; height: 100%; }
-.band { border-radius: 999px; background: var(--track); }
-.band[data-tone=good].lit { background: var(--aq-good); }
-.band[data-tone=fair].lit { background: var(--aq-fair); }
-.band[data-tone=poor].lit { background: var(--aq-poor); }
-.band[data-tone=bad].lit { background: var(--aq-bad); }
+.tvoc-quality { margin-top: 5px; }
+.bands { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; height: 100%; }
+.band { border-radius: 999px; opacity: .25; }
+.band[data-tone=best] { background: var(--aq-best); }
+.band[data-tone=good] { background: var(--aq-good); }
+.band[data-tone=fair] { background: var(--aq-fair); }
+.band[data-tone=poor] { background: var(--aq-poor); }
+.band[data-tone=bad] { background: var(--aq-bad); }
+.band.lit { opacity: 1; }
 .needle {
   position: absolute; top: -3px; width: 3px; height: 14px; border-radius: 2px;
   background: var(--fg); box-shadow: 0 0 0 2px var(--face); transform: translateX(-50%);
@@ -79,8 +135,13 @@ dialog::backdrop { background: rgba(16, 24, 39, .12); backdrop-filter: none; }
 .needle[hidden] { display: none; }
 .quality.unknown .bands { opacity: .5; }
 
-/* PM1, PM10, tVOC and the room's temperature and humidity, under the bar. */
-.pollutants { margin-top: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
+/* The VOC Index value and its matching band sit below the main PM2.5 meter. */
+.voc-reading { display: flex; align-items: baseline; gap: 5px; margin-top: 12px; max-width: 260px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.voc-value { margin-left: auto; font-size: 16px; font-weight: 600; color: var(--fg); }
+.voc-unit { min-width: 22px; }
+
+/* PM1, PM10 and the room's temperature and humidity, under both quality meters. */
+.pollutants { margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1.35; }
 .pollutants:empty { display: none; }
 
 /* No photo in the photos folder: a plain purifier glyph in its place, scaled by the same settings. */

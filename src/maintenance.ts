@@ -224,6 +224,9 @@ function batteryIcon(v: number) { const step = Math.max(10, Math.min(100, Math.r
 function duration(hours: number) { return hours >= 48 ? `${Math.round(hours / 24)} days left` : `${Math.round(hours)} h left`; }
 function daysAgo(t: number) { const d = Math.floor((Date.now() - t) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; }
 
+/** Rows a list shows before it scrolls. The CSS (--rows) holds the same number. */
+const ROWS_SHOWN = 4;
+
 export class FlatwhiteMaintenanceCard extends HTMLElement {
   private root = this.attachShadow({ mode: 'open' });
   private config: MaintenanceConfig = {};
@@ -343,6 +346,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       const count = el('span', 'count');
       h.append(count);
       const list = el('ul', 'items');
+      list.addEventListener('scroll', () => this.atEnd(list), { passive: true });
       section.append(h, list);
       this.nodes[`${key}Section`] = section;
       this.nodes[`${key}Count`] = count;
@@ -684,7 +688,7 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
         ...(t.turn_off ? [{ domain: 'homeassistant', service: 'turn_off', entity: t.turn_off }] : []),
       ];
       const done: Action = { label: t.done_label ?? 'Done', domain: 'input_datetime', service: 'set_datetime', entity: last, data: () => ({ timestamp: Math.floor(Date.now() / 1000) }), also };
-      // The mode: its button sits before Done while it is off; while it is on the row waits under Keep in mind, buttons showing.
+      // The mode: its button sits before Done while it is off; while it is on the row stays under Needs attention, buttons showing.
       const modeLabel = t.mode_label ?? 'Maintenance mode';
       const moding = !!t.mode && this.s(t.mode)?.state === 'on';
       const modeButton: Action | undefined = t.mode && this.s(t.mode) && !moding
@@ -701,8 +705,8 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
       // A seasonal task is a must only in season; out of it, once due, it waits under Keep in mind.
       const inSeason = !t.season || this.s(t.season)?.state !== 'off';
       const due_: Severity = d <= 0 ? (inSeason ? 'urgent' : 'mind') : d <= (t.soon_days ?? 1) && inSeason ? 'soon' : 'ok';
-      // In maintenance mode it stays under Needs attention until Done; paused, it waits under Keep in mind.
-      const severity: Severity = moding ? 'urgent' : pausing ? 'mind' : due_;
+      // In maintenance mode it stays under Needs attention until Done; paused (stored away), nothing can be done, so it sits under All good.
+      const severity: Severity = moding ? 'urgent' : pausing ? 'ok' : due_;
       const locale = this.data?.locale?.language || undefined;
       const weekday = due.due.toLocaleDateString(locale, { weekday: 'long' });
       let detail = d < -1 ? `${-d} days overdue` : d === -1 ? 'Overdue since yesterday' : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : d < 7 ? `Due ${weekday}` : d === 7 ? `Due next ${weekday}` : `Due in ${d} days`;
@@ -1084,31 +1088,17 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     };
   }
 
-  /** The last entry of All good: shows the rest, or folds them away again. */
-  private moreEntry(hiddenCount: number, open: boolean): Entry {
-    return {
-      id: 'more',
-      build: () => {
-        const li = el('li', 'item more');
-        const b = el('button', 'item-main') as HTMLButtonElement;
-        b.type = 'button';
-        const ic = el('span', 'item-icon');
-        ic.append(icon('mdi:chevron-down'));
-        b.append(ic, el('span', 'item-title'));
-        b.addEventListener('click', () => {
-          this.prefs = { ...this.prefs, open: this.prefs.open === '1' ? '0' : '1' };
-          savePrefs(PREFS, this.prefs);
-          this.update();
-        });
-        li.append(b);
-        return li;
-      },
-      patch: li => {
-        setAttr(li.querySelector('.item-main')!, 'aria-expanded', String(open));
-        li.querySelector('.item-icon')!.classList.toggle('flipped', open);
-        this.swap(li.querySelector('.item-title') as HTMLElement, open ? 'Show less' : `Show ${hiddenCount} more`);
-      },
-    };
+  /** More than four rows: the list shows four and scrolls (the CSS holds the height); the fade at its foot goes at the end. */
+  private scrolls(list: HTMLElement, count: number) {
+    const on = count > ROWS_SHOWN;
+    if (list.hasAttribute('data-scroll') !== on) {
+      list.toggleAttribute('data-scroll', on);
+      list.removeAttribute('data-end');
+    }
+  }
+  private atEnd(list: HTMLElement) {
+    const end = list.scrollTop + list.clientHeight >= list.scrollHeight - 2;
+    if (list.hasAttribute('data-end') !== end) list.toggleAttribute('data-end', end);
   }
 
   private update() {
@@ -1174,17 +1164,12 @@ export class FlatwhiteMaintenanceCard extends HTMLElement {
     this.bump(n.soonCount, soon.length ? String(soon.length) : '');
     this.reconcile(n.soonList, soon.length ? soon.map(i => this.itemEntry(i)) : [this.quietEntry('Nothing coming up', 'mdi:check')]);
 
-    // All good: as many rows as the longest column beside it (at least three), then a row that shows the rest.
+    // All good: every row; like the other lists it shows four and scrolls (see scrolls()).
     this.bump(n.fineCount, ok.length ? String(ok.length) : '');
-    const first = (urgent.length || 1) + (stacked ? (soon.length || 1) + 1 : 0) + (mind.length ? mind.length + 1 : 0);
-    const beside = Math.max(first, showSoon && !stacked ? soon.length || 1 : 0);
-    const limit = Math.max(3, beside);
-    const open = this.prefs.open === '1';
-    const folds = !this.picking && ok.length > limit + 1;
-    const shown = folds && !open ? ok.slice(0, limit) : ok;
     this.reconcile(n.fineList, ok.length
-      ? [...shown.map(i => this.itemEntry(i)), ...(folds ? [this.moreEntry(ok.length - limit, open)] : [])]
+      ? ok.map(i => this.itemEntry(i))
       : [this.quietEntry('Nothing watched yet', 'mdi:eye-outline')]);
+    for (const [list, count] of [[n.urgentList, urgent.length], [n.soonList, soon.length], [n.mindList, mind.length], [n.fineList, ok.length]] as const) this.scrolls(list, count);
 
     // Home Assistant itself, as a quiet line at the bottom.
     const core = this.s('update.home_assistant_core_update');

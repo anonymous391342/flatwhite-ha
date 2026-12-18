@@ -8,7 +8,7 @@ import purifier from './purifier.css' with { type: 'text' };
 export interface PurifierConfig {
   /** The purifier's fan entity, e.g. fan.living_room_air_purifier. Every other entity is derived from it. */
   fan?: string;
-  /** Air quality sensors. Each defaults to the fan's own, e.g. fan.blue_signature → sensor.blue_signature_pm2_5. */
+  /** Air quality sensors. Each defaults to the fan's own, e.g. fan.blue_signature → sensor.blue_signature_pm_2_5. */
   pm25?: string;
   pm1?: string;
   pm10?: string;
@@ -52,11 +52,8 @@ const MODE_LABELS: Record<string, string> = { auto: 'Automatic', night: 'Night',
 const MODES = ['night', 'manual_fan', 'auto'];
 /** Preset values that mean "the fan is on the speed I chose", so the speed row drives the unit. */
 const MANUAL = new Set(['manual_fan', 'manual', 'fan_speed', '']);
-/** Five manual speeds, named from slowest to fastest. */
+/** Snapshot's legacy step count, retained for compatibility with existing state and status calculations. */
 const SPEEDS = 5;
-const SPEED_LABELS = ['Sleep', 'Low', 'Medium', 'High', 'Turbo'];
-/** A speed's name when the device has five speeds; its number otherwise, since the names would not line up. */
-const speedLabel = (step: number, speeds: number) => (speeds === SPEED_LABELS.length ? SPEED_LABELS[step - 1] : String(step));
 const FILTER_MONTHS = 12;
 /** Filter life at or below this is "replace the filter", when there is no filter-expiration sensor to say so. */
 const FILTER_LOW = 10;
@@ -67,35 +64,77 @@ const valid = (s?: string) => !!s && s !== 'unknown' && s !== 'unavailable';
 const num = (s?: string) => (valid(s) ? Number(s) : NaN);
 
 /**
- * PM2.5 bands, in µg/m³, as air purifiers and the WHO guidance read them: good up to 12,
- * then fair, poor and very poor. `to` is the top of each band; the last one is where the bar ends.
+ * PM2.5 bands, in µg/m³. The clean end is split at 5 for an excellent band; the remaining cutoffs
+ * retain the existing scale. `to` is the top of each band; the last one is where the bar ends.
  */
 export const BANDS: { to: number; label: string; tone: string }[] = [
+  { to: 5, label: 'Excellent', tone: 'best' },
   { to: 12, label: 'Good', tone: 'good' },
   { to: 35, label: 'Fair', tone: 'fair' },
   { to: 55, label: 'Poor', tone: 'poor' },
   { to: 110, label: 'Very poor', tone: 'bad' },
 ];
 
-/** The band a PM2.5 reading falls in, or undefined when there is no reading. */
-export function band(value: number) {
+/** VOC Index bands from the purifier's reported reading. Values above 500 stay in the last band. */
+export const VOC_INDEX_BANDS: { to: number; label: string; tone: string }[] = [
+  { to: 150, label: 'Excellent', tone: 'best' },
+  { to: 275, label: 'Good', tone: 'good' },
+  { to: 375, label: 'Fair', tone: 'fair' },
+  { to: 450, label: 'Poor', tone: 'poor' },
+  { to: 500, label: 'Very poor', tone: 'bad' },
+];
+
+/** The band a reading falls in, or undefined when there is no reading. */
+function bandFor(value: number, bands: typeof BANDS) {
   if (!Number.isFinite(value) || value < 0) return undefined;
-  return BANDS.find((b) => value <= b.to) ?? BANDS[BANDS.length - 1];
+  return bands.find((b) => value <= b.to) ?? bands[bands.length - 1];
 }
+
+/** The PM2.5 band, or undefined when there is no reading. */
+export const band = (value: number) => bandFor(value, BANDS);
+/** The VOC Index band, or undefined when there is no reading. */
+export const vocIndexBand = (value: number) => bandFor(value, VOC_INDEX_BANDS);
 
 /**
  * Where the needle sits on the band bar, as a percentage of its width: each band takes an equal
  * share, and the reading's place inside its own band decides where in that share it lands.
  */
-export function needle(value: number): number {
+function needleFor(value: number, bands: typeof BANDS): number {
   if (!Number.isFinite(value) || value < 0) return 0;
-  const share = 100 / BANDS.length;
-  for (let i = 0; i < BANDS.length; i++) {
-    const low = i ? BANDS[i - 1].to : 0;
-    const high = BANDS[i].to;
-    if (value <= high || i === BANDS.length - 1) return Math.min(100, (i + Math.min(1, (value - low) / (high - low))) * share);
+  const share = 100 / bands.length;
+  for (let i = 0; i < bands.length; i++) {
+    const low = i ? bands[i - 1].to : 0;
+    const high = bands[i].to;
+    if (value <= high || i === bands.length - 1) return Math.min(100, (i + Math.min(1, (value - low) / (high - low))) * share);
   }
   return 100;
+}
+
+/** The PM2.5 needle position. */
+export const needle = (value: number) => needleFor(value, BANDS);
+/** The VOC Index needle position. */
+export const vocIndexNeedle = (value: number) => needleFor(value, VOC_INDEX_BANDS);
+
+function qualityMeter(ranges: typeof BANDS, unit: string, className: string) {
+  const quality = el('div', `quality ${className}`);
+  quality.setAttribute('role', 'img');
+  const bands = el('div', 'bands');
+  ranges.forEach((b, i) => {
+    const segment = el('span', 'band');
+    segment.dataset.tone = b.tone;
+    const low = i ? ranges[i - 1].to : 0;
+    const range = i === 0
+      ? `${low}–${b.to}`
+      : i === ranges.length - 1
+        ? `over ${low}`
+        : `${low + 1}–${b.to}`;
+    segment.title = `${b.label}: ${range}${unit ? ` ${unit}` : ''}`;
+    bands.append(segment);
+  });
+  const needle = el('span', 'needle');
+  needle.setAttribute('aria-hidden', 'true');
+  quality.append(bands, needle);
+  return { quality, bands, needle };
 }
 
 /** Roughly how many months of filter are left, from the life remaining in % (a new filter lasts a year). */
@@ -114,6 +153,7 @@ const SAMPLE = {
   modes: [...MODES],
   speed: 2,
   speeds: SPEEDS,
+  percentage: 40,
   pm25: 7,
   pm1: 4,
   pm10: 11,
@@ -129,10 +169,10 @@ type Snapshot = typeof SAMPLE;
 /**
  * Air purifier card for a Blueair Blue Signature (Large or Medium), controlled through Home Assistant's
  * Blueair integration: one fan entity with Auto, Night, Eco and four manual speeds, plus its own
- * PM1 / PM2.5 / PM10 and tVOC sensors, filter life and child lock.
+ * PM1 / PM2.5 / PM10 and VOC Index sensors, filter life and child lock.
  *
- * The card leads with PM2.5, because that is the number the purifier is working on: the reading, the band
- * it falls in (good → very poor) and the other pollutants beside it. Below that are the mode and the fan
+ * The card leads with PM2.5 and its quality band, followed by a separate VOC Index reading and quality band.
+ * The remaining pollutants sit below them. Below that are the mode and the fan
  * speed; Auto, Night and Eco set the speed themselves, so the speed row shows nothing selected there and
  * tapping a speed moves the unit to Manual (which is what the integration does).
  *
@@ -155,7 +195,6 @@ export class FlatwhitePurifierCard extends HTMLElement {
   private nodes: Record<string, HTMLElement> = {};
   private modeButtons: HTMLButtonElement[] = [];
   private lockButton?: HTMLButtonElement;
-  private speedButtons: HTMLButtonElement[] = [];
   private preferences: Record<string, string> = {};
   private sheet?: HTMLDialogElement;
   private sizeInput?: HTMLInputElement;
@@ -258,7 +297,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
   private get ids() {
     const c = this.config;
     return {
-      pm25: c.pm25 ?? this.derived('sensor', 'pm2_5'),
+      pm25: c.pm25 ?? this.derived('sensor', 'pm_2_5'),
       pm1: c.pm1 ?? this.derived('sensor', 'pm1'),
       pm10: c.pm10 ?? this.derived('sensor', 'pm10'),
       voc: c.voc ?? this.derived('sensor', 'voc'),
@@ -292,8 +331,11 @@ export class FlatwhitePurifierCard extends HTMLElement {
     const fan = this.entity(this.config.fan);
     const onlineSensor = this.entity(ids.online)?.state;
     const online = connected(this.data) && valid(fan?.state) && onlineSensor !== 'off';
-    const step = Number(fan?.attributes.percentage_step);
-    const speeds = Number.isFinite(step) && step > 0 ? Math.max(1, Math.round(100 / step)) : SPEEDS;
+    const percentageStep = Number(fan?.attributes.percentage_step);
+    // Keep percentage-based fans usable: a 1% step is a continuous range, not 100 useful card buttons.
+    const speeds = Number.isFinite(percentageStep) && percentageStep > 0
+      ? Math.min(SPEEDS, Math.max(1, Math.round(100 / percentageStep)))
+      : SPEEDS;
     const percentage = fan?.attributes.percentage;
     const presets = fan?.attributes.preset_modes;
     const filter = num(this.entity(ids.filter)?.state);
@@ -305,6 +347,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
       modes: Array.isArray(presets) && presets.length ? presets.map(String) : MODES,
       speed: typeof percentage === 'number' && percentage > 0 ? Math.max(1, Math.round((percentage / 100) * speeds)) : NaN,
       speeds,
+      percentage: typeof percentage === 'number' ? Math.min(100, Math.max(0, percentage)) : NaN,
       pm25: num(this.entity(ids.pm25)?.state),
       pm1: num(this.entity(ids.pm1)?.state),
       pm10: num(this.entity(ids.pm10)?.state),
@@ -355,24 +398,31 @@ export class FlatwhitePurifierCard extends HTMLElement {
     reading.append(this.nodes.value, this.nodes.unit);
     this.nodes.caption = el('div', 'caption', 'PM2.5');
 
-    // The band bar: four bands, the reading's own lit, with a needle where it sits.
-    const quality = el('div', 'quality');
-    quality.setAttribute('role', 'img');
-    const bands = el('div', 'bands');
-    this.nodes.bands = bands;
-    BANDS.forEach((b, i) => {
-      const segment = el('span', 'band');
-      segment.dataset.tone = b.tone;
-      const low = i ? BANDS[i - 1].to : 0;
-      segment.title = i === 0 ? `${b.label}: up to ${b.to} µg/m³` : i === BANDS.length - 1 ? `${b.label}: over ${low} µg/m³` : `${b.label}: ${low}–${b.to} µg/m³`;
-      bands.append(segment);
-    });
-    this.nodes.needle = el('span', 'needle');
-    this.nodes.needle.setAttribute('aria-hidden', 'true');
-    quality.append(bands, this.nodes.needle);
-    this.nodes.quality = quality;
+    // Both readings have their own quality scale and needle.
+    const pm25Meter = qualityMeter(BANDS, 'µg/m³', 'pm25-quality');
+    this.nodes.bands = pm25Meter.bands;
+    this.nodes.needle = pm25Meter.needle;
+    this.nodes.quality = pm25Meter.quality;
+
+    const vocReading = el('div', 'voc-reading');
+    this.nodes.vocCaption = el('span', 'voc-caption', 'VOC Index');
+    this.nodes.vocValue = el('span', 'voc-value', '—');
+    vocReading.append(this.nodes.vocCaption, this.nodes.vocValue);
+    const tvocMeter = qualityMeter(VOC_INDEX_BANDS, '', 'tvoc-quality');
+    this.nodes.tvocBands = tvocMeter.bands;
+    this.nodes.tvocNeedle = tvocMeter.needle;
+    this.nodes.tvocQuality = tvocMeter.quality;
     this.nodes.pollutants = el('div', 'pollutants');
-    read.append(this.nodes.status, this.nodes.detail, reading, this.nodes.caption, quality, this.nodes.pollutants);
+    read.append(
+      this.nodes.status,
+      this.nodes.detail,
+      reading,
+      this.nodes.caption,
+      this.nodes.quality,
+      vocReading,
+      this.nodes.tvocQuality,
+      this.nodes.pollutants,
+    );
 
     this.nodes.photo = el('img', 'photo');
     const fallback = el('div', 'photo-fallback');
@@ -395,9 +445,9 @@ export class FlatwhitePurifierCard extends HTMLElement {
     const speedRow = el('div', 'control-row speed-row');
     this.nodes.speedRow = speedRow;
     speedRow.append(el('span', '', 'Fan'));
-    const speeds = el('div', 'segmented speeds');
+    const speeds = el('div', 'segmented fan-percentage');
     speeds.setAttribute('role', 'group');
-    speeds.setAttribute('aria-label', 'Fan speed');
+    speeds.setAttribute('aria-label', 'Fan percentage');
     this.nodes.speeds = speeds;
     speedRow.append(speeds);
     controls.append(modeRow, speedRow);
@@ -498,6 +548,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
     setStyleProp(this.nodes.photoFallback, 'transform', `translateY(${this.offsetY}px) scale(${this.imageScale})`);
 
     const level = band(s.pm25);
+    const vocLevel = vocIndexBand(s.voc);
     const manual = MANUAL.has(s.mode);
     const months = filterMonths(s.filter, this.config.filter_months ?? FILTER_MONTHS);
 
@@ -515,7 +566,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
               ? 'Eco mode'
               : manual
                 ? 'Manual'
-                : level?.tone === 'good'
+                : level?.tone === 'best' || level?.tone === 'good'
                   ? 'Clean air'
                   : level?.tone === 'fair'
                     ? 'Freshening up'
@@ -530,7 +581,7 @@ export class FlatwhitePurifierCard extends HTMLElement {
           : 'The filter has reached the end of its life'
         : !s.on
           ? 'Standby · fan not running'
-          : [MODE_LABELS[s.mode] ?? '', manual && Number.isFinite(s.speed) ? `fan ${speedLabel(s.speed, s.speeds).toLowerCase()}` : 'fan follows the air']
+          : [MODE_LABELS[s.mode] ?? '', manual && Number.isFinite(s.percentage) ? `fan ${Math.round(s.percentage)}%` : 'Monitoring']
               .filter(Boolean)
               .join(' · ');
     setText(this.nodes.status, status);
@@ -549,10 +600,22 @@ export class FlatwhitePurifierCard extends HTMLElement {
     setStyleProp(this.nodes.needle, 'left', `${needle(s.pm25)}%`);
     this.nodes.needle.hidden = !level;
 
+    setText(this.nodes.vocValue, Number.isFinite(s.voc) ? String(Math.round(s.voc)) : '—');
+    setAttr(
+      this.nodes.tvocQuality,
+      'aria-label',
+      vocLevel ? `VOC Index: ${vocLevel.label}, ${Math.round(s.voc)}` : 'VOC Index: no reading',
+    );
+    this.nodes.tvocQuality.classList.toggle('unknown', !vocLevel);
+    for (const [i, segment] of [...this.nodes.tvocBands.children].entries()) {
+      (segment as HTMLElement).classList.toggle('lit', !!vocLevel && VOC_INDEX_BANDS[i].tone === vocLevel.tone);
+    }
+    setStyleProp(this.nodes.tvocNeedle, 'left', `${vocIndexNeedle(s.voc)}%`);
+    this.nodes.tvocNeedle.hidden = !vocLevel;
+
     const readings: string[] = [];
     if (Number.isFinite(s.pm1)) readings.push(`PM1 ${Math.round(s.pm1)}`);
     if (Number.isFinite(s.pm10)) readings.push(`PM10 ${Math.round(s.pm10)}`);
-    if (Number.isFinite(s.voc)) readings.push(`tVOC ${Math.round(s.voc)} ppb`);
     if (Number.isFinite(s.temperature)) readings.push(`${s.temperature.toFixed(1)}°`);
     if (Number.isFinite(s.humidity)) readings.push(`${Math.round(s.humidity)}% RH`);
     setText(this.nodes.pollutants, readings.join(' · '));
@@ -602,26 +665,34 @@ export class FlatwhitePurifierCard extends HTMLElement {
       lock.disabled = !s.online || this.pending || (!s.sample && !this.entity(this.ids.lock));
     }
 
-    // Speeds: 1…n. Auto, Night and Eco set the speed themselves, so none is selected there;
-    // tapping one moves the unit to Manual, which is what the integration does.
-    const steps = Array.from({ length: s.speeds }, (_, i) => i + 1);
-    setChildren(this.nodes.speeds, steps.join(), () => {
-      this.speedButtons = steps.map((step) => {
-        const b = el('button', 'segment', speedLabel(step, s.speeds));
-        b.type = 'button';
-        b.dataset.value = String(step);
-        b.setAttribute('aria-label', `Fan speed ${speedLabel(step, s.speeds)}`);
-        b.addEventListener('click', () => void this.setSpeed(step, s.speeds));
-        return b;
+    // Manual percentage: use the fan entity's supported step where available.
+    const percentageStep = Number(this.entity(this.config.fan)?.attributes.percentage_step);
+    const step = Number.isFinite(percentageStep) && percentageStep > 0 && percentageStep <= 100 ? percentageStep : 1;
+    setChildren(this.nodes.speeds, 'percentage', () => {
+      const range = el('input', 'percentage-range') as HTMLInputElement;
+      range.type = 'range';
+      range.min = String(step);
+      range.max = '100';
+      range.step = String(step);
+      range.setAttribute('aria-label', 'Fan percentage');
+      const output = el('output', 'segment selected percentage-value');
+      range.addEventListener('input', () => {
+        setText(output, `${Math.round(Number(range.value))}%`);
+        range.style.setProperty('--v', `${((Number(range.value) - step) / ((100 - step) || 1)) * 100}%`);
       });
-      return this.speedButtons;
+      range.addEventListener('change', () => void this.setPercentage(Number(range.value)));
+      this.nodes.percentageRange = range;
+      this.nodes.percentageValue = output;
+      return [range, output];
     });
-    for (const b of this.speedButtons) {
-      const selected = s.on && manual && Number(b.dataset.value) === s.speed;
-      b.classList.toggle('selected', selected);
-      setAttr(b, 'aria-pressed', String(selected));
-      b.disabled = busy;
-    }
+    const range = this.nodes.percentageRange as HTMLInputElement;
+    const percentage = Number.isFinite(s.percentage) ? Math.min(100, Math.max(step, s.percentage)) : step;
+    if (document.activeElement !== range) range.value = String(percentage);
+    range.disabled = busy;
+    range.step = String(step);
+    range.min = String(step);
+    range.style.setProperty('--v', `${((percentage - step) / ((100 - step) || 1)) * 100}%`);
+    setText(this.nodes.percentageValue, `${Math.round(percentage)}%`);
     // No speed selector: the mode row moves down into its slot and the speed row fades out (purifier.css).
     // The first render takes its place without animating; later changes slide and fade.
     // The reading and photo move down half as far, so they stay centred between the header and the controls.
@@ -735,13 +806,13 @@ export class FlatwhitePurifierCard extends HTMLElement {
   /** Manual: the device's manual preset if it has one, else a speed (the current one, or the slowest), which puts it in manual. */
   private async setManual(preset: string) {
     if (this.demo) {
-      this.demoState = { ...this.demoState, on: true, mode: 'manual_fan', speed: Number.isFinite(this.demoState.speed) ? this.demoState.speed : 1 };
+      this.demoState = { ...this.demoState, on: true, mode: 'manual_fan', percentage: Number.isFinite(this.demoState.percentage) ? this.demoState.percentage : 40 };
       this.update();
       return;
     }
     if (preset) return this.setMode(preset);
     const s = this.snapshot();
-    return this.setSpeed(Number.isFinite(s.speed) ? s.speed : 1, s.speeds);
+    return this.setPercentage(Number.isFinite(s.percentage) ? s.percentage : 1);
   }
 
   /** Device lock: the Blueair's child lock switch, which locks the buttons on the unit itself. */
@@ -757,15 +828,18 @@ export class FlatwhitePurifierCard extends HTMLElement {
     await this.perform(() => this.data!.callService('switch', on ? 'turn_off' : 'turn_on', { entity_id: id }));
   }
 
-  /** A speed is always a manual speed: the integration takes the unit out of Auto, Night or Eco itself. */
-  private async setSpeed(step: number, speeds: number) {
+  /** A percentage is always a manual speed: the integration takes the unit out of Auto, Night or Eco itself. */
+  private async setPercentage(value: number) {
     if (this.demo) {
-      this.demoState = { ...this.demoState, on: true, mode: 'manual_fan', speed: step };
+      this.demoState = { ...this.demoState, on: true, mode: 'manual_fan', percentage: value };
       this.update();
       return;
     }
     if (this.noCommands || !this.gate()) return;
-    const percentage = Math.round((step / speeds) * 100);
+    const percentageStep = Number(this.entity(this.config.fan)?.attributes.percentage_step);
+    const percentage = Number.isFinite(percentageStep) && percentageStep > 0
+      ? Math.min(100, Math.max(percentageStep, Math.round(Math.round(value / percentageStep) * percentageStep)))
+      : Math.min(100, Math.max(1, Math.round(value)));
     await this.perform(() =>
       this.entity(this.config.fan)?.state === 'on'
         ? this.data!.callService('fan', 'set_percentage', { entity_id: this.config.fan, percentage })

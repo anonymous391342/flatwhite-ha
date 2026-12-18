@@ -4,26 +4,51 @@
   min-height: 328px;
   container-type: inline-size;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  position: relative;
 }
 * { box-sizing: border-box; }
 button, select { font: inherit; }
 button { cursor: pointer; }
+button { -webkit-tap-highlight-color: transparent; appearance: none; }
 button:disabled, select:disabled { cursor: default; opacity: .45; }
 button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 ha-icon { --mdc-icon-size: 18px; }
 [hidden] { display: none !important; }
+.sheet-host {
+  position: absolute;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+}
+.sheet-host dialog { pointer-events: auto; }
+/* Layer for the image and playlist pickers: sits over the card, blurs what is behind it, never takes clicks itself. */
+.menu-layer {
+  position: absolute; inset: 0; z-index: 29;
+  border-radius: 34px; overflow: hidden; pointer-events: none;
+}
+/* The blur is its own element beside the panels: a backdrop-filter (or opacity) on their parent would hide the card from them. */
+.menu-blur {
+  position: absolute; inset: 0; opacity: 0;
+  backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+  transition: opacity .24s ease;
+}
+.menu-layer.open .menu-blur { opacity: 1; }
+.playlist-menu, .image-menu { overscroll-behavior: contain; }
+.sheet-host .playlist-menu, .sheet-host .image-menu { pointer-events: auto; }
 
 /* Battery dot colours. Colours and glass come from glass.css (.light / .dark). */
 .eink.dark { --c-green: #8bcb9a; --c-yellow: #e6c16d; --c-red: #ff4d4d; --c-idle: #7d8ba0; }
 .eink.light { --c-green: #287941; --c-yellow: #d19a2e; --c-red: #c62828; --c-idle: #8a95a3; }
 
 .eink {
+  z-index: 0;
   height: 100%;
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto auto;
-  gap: 14px 22px;
-  padding: 22px;
+  gap: 0 22px;
+  padding: 22px 22px 29px;
   border-radius: 34px;
   min-width: 0;
 }
@@ -39,8 +64,9 @@ ha-icon { --mdc-icon-size: 18px; }
   place-items: center;
 }
 .frame {
-  height: 100cqh;
   width: min(100cqw, 75cqh);
+  height: auto;
+  aspect-ratio: 3 / 4;
   position: relative;
   padding: 3px;
   border-radius: 20px;
@@ -54,6 +80,7 @@ ha-icon { --mdc-icon-size: 18px; }
 .shot-fallback ha-icon { --mdc-icon-size: 56px; }
 
 .info {
+  position: relative;
   grid-column: 1;
   grid-row: 2;
   display: flex;
@@ -64,9 +91,24 @@ ha-icon { --mdc-icon-size: 18px; }
 }
 .info-top { display: flex; align-items: flex-start; gap: 10px; }
 .titles { flex: 1; min-width: 0; }
-h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h2 {
+  margin: 0; max-height: 0; opacity: 0; overflow: hidden;
+  font-size: 22px; font-weight: 650; letter-spacing: -.02em;
+  text-overflow: ellipsis; white-space: nowrap;
+  transition: max-height .3s ease, opacity .2s ease;
+}
+.eink:hover h2, .eink:focus-within h2 {
+  max-height: 28px; opacity: 1;
+}
+@media (hover: none) { .eink h2 { max-height: 28px; opacity: 1; } }
 .status { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
-.detail { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+.detail {
+  margin: 0; max-height: 0; opacity: 0; overflow: hidden;
+  font-size: 12.5px; color: var(--muted);
+  transition: max-height .3s ease, opacity .2s ease, margin-top .3s ease;
+}
+.eink:hover .detail, .eink:focus-within .detail { max-height: 20px; opacity: 1; margin-top: 3px; }
+@media (hover: none) { .eink .detail { max-height: 20px; opacity: 1; margin-top: 3px; } }
 
 /* Round controls, styled like the coffee card's buttons: thin edge, soft well, no shadow. */
 .icon-button, .next-button {
@@ -85,13 +127,15 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overf
 .info { gap: 0; }
 /* The Next photo button fades in and makes room for itself: the wrapper's height grows from 0 to the button's height. */
 .next-wrap {
+  position: relative;
   display: flex; align-items: center; gap: 8px;
   max-height: 0; opacity: 0; margin-top: 0; overflow: hidden;
-  transition: max-height .4s ease, opacity .3s ease, margin-top .4s ease;
+  transition: max-height .4s ease, opacity .3s ease, margin-top .4s ease, visibility 0s linear .4s;
+  visibility: hidden;
 }
-/* Shown while the card is hovered or focused (always on touch screens), and only when the canvas can take a next photo. */
-.has-next:hover .next-wrap, .has-next:focus-within .next-wrap { max-height: 60px; opacity: 1; margin-top: 14px; }
-@media (hover: none) { .has-next .next-wrap { max-height: 60px; opacity: 1; margin-top: 14px; } }
+/* Shown while the card is hovered or focused (always on touch screens), whenever the awake canvas can show photo controls. */
+.has-controls:hover .next-wrap, .has-controls:focus-within .next-wrap { max-height: 60px; opacity: 1; margin-top: 14px; overflow: visible; visibility: visible; transition-delay: 0s; }
+@media (hover: none) { .has-controls .next-wrap { max-height: 60px; opacity: 1; margin-top: 14px; overflow: visible; visibility: visible; transition-delay: 0s; } }
 @media (prefers-reduced-motion: reduce) { .next-wrap { transition: none; } }
 
 .next-button {
@@ -103,6 +147,127 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overf
   font-weight: 650;
 }
 .next-button ha-icon { --mdc-icon-size: 20px; }
+.playlist-control { position: relative; flex: 1; min-width: 0; height: 44px; }
+.playlist-button {
+  width: 100%;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.playlist-button:active, .playlist-button.open,
+.image-button:active, .image-button.open {
+  background: var(--well);
+  color: var(--fg);
+}
+.playlist-button ha-icon { --mdc-icon-size: 20px; }
+.image-control { position: relative; flex: 1; min-width: 0; height: 44px; }
+.image-button {
+  width: 100%; height: 44px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--well); color: var(--fg);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 0 16px; font-size: 14px; font-weight: 650;
+}
+.image-button ha-icon { --mdc-icon-size: 20px; }
+.playlist-menu, .image-menu {
+  position: absolute; left: var(--menu-left, 12px); right: auto; top: var(--menu-top, 12px); bottom: auto; z-index: 100;
+  max-height: 210px; overflow: auto; padding: 6px;
+  border: 1px solid var(--line); border-radius: 18px;
+  background: color-mix(in srgb, var(--well) 92%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: 0 18px 38px -18px var(--drop);
+  opacity: 0;
+  transform: translateY(6px) scale(.98);
+  transform-origin: bottom center;
+  transition: opacity .16s ease, transform .16s ease;
+}
+.image-menu {
+  width: min(450px, 72vw);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 123px;
+  align-content: start;
+  gap: 8px;
+  max-height: none;
+  padding: 15px;
+  transform: translateY(6px) scale(.98);
+  transform-origin: bottom left;
+  background: var(--well);
+  backdrop-filter: blur(160px);
+  -webkit-backdrop-filter: blur(160px);
+  z-index: 100;
+}
+.image-menu:not(.closed) { transform: translateY(0) scale(1); }
+.image-menu.closed { transform: translateY(6px) scale(.98); }
+.image-grid-option {
+  width: 100%;
+  height: 123px;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--well);
+  padding: 3px;
+  display: block;
+  position: relative;
+  overflow: hidden;
+}
+.grid-preview { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+.image-grid-option ha-icon { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); --mdc-icon-size: 28px; }
+.selected-preview { width: 34px; height: 34px; object-fit: cover; border-radius: 8px; }
+.image-grid-empty { grid-column: 1 / -1; border: 0; background: transparent; color: var(--muted); }
+.playlist-menu:not(.closed) {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.playlist-menu.closed {
+  opacity: 0;
+  transform: translateY(6px) scale(.98);
+  pointer-events: none;
+}
+.image-menu:not(.closed) {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.image-menu.closed {
+  opacity: 0;
+  transform: translateY(6px) scale(.98);
+  pointer-events: none;
+}
+.picker-option {
+  width: 100%; min-height: 40px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--fg); display: flex; align-items: center;
+  gap: 8px; padding: 5px 8px; text-align: left; font: inherit;
+}
+.picker-option:hover { background: var(--well); }
+.image-option { min-height: 48px; }
+.option-preview { width: 38px; height: 38px; flex: none; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.image-select .option-preview { width: 32px; height: 32px; border-radius: 8px; }
+.has-next-now .image-control, .has-next-now .playlist-control { flex: 0 0 20%; }
+.has-next-now .image-label, .has-next-now .playlist-label { display: none; }
+.has-next-now .image-button, .has-next-now .playlist-button { padding: 0; justify-content: center; }
+.has-next-now .next-button { flex: 1; }
+.image-open .image-control, .playlist-open .playlist-control { z-index: 3; }
+
+/* Keep non-playlist status text slightly lower in the compact text area. */
+/* The photo only gives up room for the text below it when there is text; otherwise it sits as far from the bottom edge as from the top. */
+.titles { transition: padding-top .3s ease; }
+/* Text under the photo starts 14px below it, but only while there is text; at rest the photo ends 22px from the card edge, like at the top. */
+.eink.has-info .titles, .eink:hover .titles, .eink:focus-within .titles { padding-top: 14px; }
+@media (hover: none) { .eink .titles { padding-top: 14px; } }
+.eink.has-battery .battery { margin-top: 14px; }
+.eink.has-battery .error { margin-top: 14px; }
 
 /* Battery: a coloured dot and a label, styled like the coffee card's footer indicators. */
 .battery {
@@ -128,8 +293,21 @@ h2 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; overf
 
 .error { grid-column: 1 / -1; grid-row: 4; margin: 0; font-size: 13px; color: var(--warn); }
 /* No battery row unless the battery is low: the photo takes the space, and any error moves up into the battery row. */
-.eink:not(.has-battery) { grid-template-rows: minmax(0, 1fr) auto; }
-.eink:not(.has-battery) .error { grid-row: 3; }
+.eink:not(.has-battery) {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "stage"
+    "info";
+}
+.eink:not(.has-battery) .stage { grid-area: stage; }
+.eink:not(.has-battery) .info { grid-area: info; }
+.eink:not(.has-battery) .battery { display: none !important; }
+.eink:not(.has-battery) .error {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  left: 22px;
+}
 
 /* Settings sheet. It sits in a wrapper beside the card; the wrapper carries the .light/.dark class so the theme variables apply to it. */
 dialog {
@@ -148,3 +326,38 @@ dialog select {
 .sheet-actions .secondary { width: 100%; }
 .sheet-note { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
 
+
+/* Buttons: keep icon and label apart, and let a long label shorten instead of spilling into the icon. */
+.next-button, .playlist-button, .image-button { overflow: hidden; line-height: 1; white-space: nowrap; }
+.next-button ha-icon, .playlist-button ha-icon, .image-button ha-icon { display: block; flex: none; }
+.next-button span, .playlist-label, .image-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-button, .playlist-button, .image-button {
+  border: 0;
+  box-shadow: inset 0 1px 0 var(--rim-soft), inset 0 0 0 1px var(--rim-low);
+}
+
+.menu-empty { grid-column: 1 / -1; margin: 0; padding: 12px; text-align: center; color: var(--muted); font-size: 13.5px; }
+.playlist-menu {
+  width: min(450px, 72vw);
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 15px; max-height: none;
+  background: var(--well);
+  backdrop-filter: blur(160px); -webkit-backdrop-filter: blur(160px);
+  transform-origin: bottom left;
+}
+.playlist-row {
+  flex: none; display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 96px; padding: 8px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: var(--well); color: var(--fg); text-align: left;
+}
+@media (hover: hover) { .playlist-row:hover, .image-grid-option:hover { background: var(--well-hover); } }
+.playlist-thumbs { display: flex; flex: none; gap: 6px; }
+.playlist-thumb {
+  display: grid; place-items: center; width: 56px; height: 75px;
+  object-fit: cover; border-radius: 9px; background: var(--raised); color: var(--muted);
+}
+.playlist-name {
+  flex: 1; min-width: 0; font-size: 15px; font-weight: 650;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

@@ -15,21 +15,21 @@ export interface VacuumConfig {
   name?: string;
 }
 
-interface Room { id: number; name: string; icon?: string }
+export interface Room { id: number; name: string; icon?: string }
 
-const SETTINGS: { key: string; label: string; glyph: string; names: Record<string, string> }[] = [
+export const SETTINGS: { key: string; label: string; glyph: string; names: Record<string, string> }[] = [
   { key: 'suction_level', label: 'Suction', glyph: 'mdi:fan', names: { quiet: 'Quiet', standard: 'Standard', strong: 'Strong', turbo: 'Turbo' } },
   { key: 'mop_pad_humidity', label: 'Water', glyph: 'mdi:water-outline', names: { slightly_dry: 'Slightly dry', moist: 'Moist', wet: 'Wet' } },
   { key: 'cleaning_route', label: 'Route', glyph: 'mdi:vector-polyline', names: { quick: 'Quick', standard: 'Standard', intensive: 'Intensive', deep: 'Deep' } },
 ];
-const MODES: { value: string; label: string; glyph: string }[] = [
+export const MODES: { value: string; label: string; glyph: string }[] = [
   { value: 'sweeping', label: 'Vacuum', glyph: 'mdi:broom' },
   { value: 'mopping', label: 'Mop', glyph: 'mdi:water' },
   { value: 'sweeping_and_mopping', label: 'Both', glyph: 'mdi:broom' },
   { value: 'mopping_after_sweeping', label: 'Then mop', glyph: 'mdi:water-plus' },
 ];
 
-const STATUS: Record<string, string> = {
+export const STATUS: Record<string, string> = {
   docked: 'Docked', cleaning: 'Cleaning', paused: 'Paused', returning: 'Heading home',
   idle: 'Idle', error: 'Needs attention', unavailable: 'Offline',
 };
@@ -426,11 +426,11 @@ export class FlatwhiteVacuumCard extends HTMLElement {
   }
 }
 
-interface MapRoom { id: number; name: string; icon: string; x: number; y: number; x0: number; x1: number; y0: number; y1: number; }
-interface Calibration { toImage(x: number, y: number): { x: number; y: number }; toVacuum(x: number, y: number): { x: number; y: number }; }
+export interface MapRoom { id: number; name: string; icon: string; x: number; y: number; x0: number; x1: number; y0: number; y1: number; }
+export interface Calibration { toImage(x: number, y: number): { x: number; y: number }; toVacuum(x: number, y: number): { x: number; y: number }; }
 
 /** Affine transform from the integration's three calibration points (vacuum mm ↔ map image pixels). */
-function calibration(points: unknown): Calibration | undefined {
+export function calibration(points: unknown): Calibration | undefined {
   if (!Array.isArray(points) || points.length < 3) return undefined;
   const [p0, p1, p2] = points as { vacuum: { x: number; y: number }; map: { x: number; y: number } }[];
   const dx1 = p1.vacuum.x - p0.vacuum.x, dy2 = p2.vacuum.y - p0.vacuum.y;

@@ -61,7 +61,7 @@ Flatwhite is the opposite trade:
 - **Listening**: speaker picker with product photos, artwork, transport and volume.
 - **TV**: power, volume, favourite apps and sources, with a daily illustration on its screen.
 - **Coffee**: La Marzocco Linea Micra / Mini / Mini R: power, temperature, steam and boilers.
-- **Air purifier**: Blueair Blue Signature (Blueair integration): PM2.5 in large type with the band it falls in (Good → Very poor), PM1, PM10 and tVOC beside it, Night / Manual / Automatic, five fan speeds (Sleep to Turbo) shown in Manual, a lock button for the device's own buttons, and a filter dot with the months left on hover. Before the purifier is in Home Assistant the card shows sample readings you can click through, and switches to the real ones by itself once its `fan.…` entity appears.
+- **Air purifier**: Blueair Blue Signature (Blueair integration): PM2.5 in large type with its quality band, a separate VOC Index reading and quality band, PM1, PM10, Night / Manual / Automatic, a percentage fan control shown in Manual, a lock button for the device's own buttons, and a filter dot with the months left on hover. Before the purifier is in Home Assistant the card shows sample readings you can click through, and switches to the real ones by itself once its `fan.…` entity appears.
 - **Fans**: Dreo air circulators (Dreo integration), every fan in one card with a tab per room (a dot marks the ones running). The room temperature the fan measures, a speed bar, Normal / Natural / Sleep / Auto, eight speeds (hidden in Auto and Turbo), Swing and Tilt for side-to-side and up-and-down oscillation, an off timer (30 min → 8 h) and a lock for the fan's own buttons. Dreo fans are found by themselves; on a room page the card shows only that room's fan.
 
 **Appliances**
@@ -220,8 +220,8 @@ name: Alex                      # greeting; defaults to your HA user's first nam
 weather: weather.forecast_home
 coffee:
   entity: switch.my_linea_micra   # the machine's main switch
-purifier:                       # Blueair: one entry per purifier; every one shows on the overview, each on its own room page
-  - fan: fan.living_room_purifier   # everything else is derived: sensor.…_pm2_5, _filter_life, switch.…_child_lock (the lock button)
+purifier:                       # One entry per purifier; every one shows on the overview, each on its own room page
+  - fan: fan.living_room_purifier   # sensor.…_pm_2_5, _pm1, _pm10, _voc, _temperature, _humidity and _filter_life are derived; override with pm25:, voc:, etc. if needed
     room: living_room
     photo: blue-air-signature-large.webp
   - fan: fan.bedroom_purifier

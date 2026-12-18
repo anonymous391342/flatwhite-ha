@@ -73,8 +73,6 @@ export function minutesToTarget(points: { t: number; v: number }[], now: number,
 
 /** Appearance settings are kept under this key in the browser. It predates the rename, so saved settings carry over. */
 const PREFS_KEY = 'flatwhite-humidity:';
-/** The room last picked on the room switch (its humidity sensor), kept in the browser. */
-const ROOM_KEY = 'flatwhite-humidifier';
 
 /**
  * Humidifier card for the room's humidifiers (Philips, controlled through Home Assistant).
@@ -97,8 +95,6 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
   private rooms: HumidifierConfig[] = [];
   /** What the card was given, so a room picked on the switch keeps its style and name. */
   private base: HumidifierConfig = { sensor: '', humidifiers: [] };
-  /** Whether the room was picked with Home Assistant's states at hand (to start on a running room). */
-  private pickedLive = false;
   private roomButtons: HTMLButtonElement[] = [];
   private data?: Hass;
   private pending = false;
@@ -125,21 +121,12 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
     this.rooms = rooms.length > 1 ? rooms : [];
     // With a switch only the card-wide settings carry over, so a room never borrows another room's target or hold.
     this.base = this.rooms.length ? { sensor: '', humidifiers: [], style: config.style, name: config.name } : { ...config, rooms: undefined };
-    this.pickedLive = !!this.data;
     this.useRoom(this.rooms.length ? this.pick() : config);
   }
 
-  /**
-   * The room to show: the one picked last on this browser if it is still on the switch, else the first whose
-   * humidifiers are running, else the first.
-   */
+  /** The room to show on load: always the first tab, whatever was picked before or is running. */
   private pick(): HumidifierConfig {
-    const saved = loadPrefs(ROOM_KEY).room;
-    return (
-      this.rooms.find((r) => r.sensor === saved) ??
-      this.rooms.find((r) => r.humidifiers.some((id) => this.entity(id)?.state === 'on')) ??
-      this.rooms[0]
-    );
+    return this.rooms[0];
   }
 
   /** Shows one room: its settings over what the card was given. */
@@ -164,12 +151,6 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
 
   set hass(value: Hass) {
     this.data = value;
-    // Picked before Home Assistant's states were here: pick again now, once, so the card can start on a running room.
-    if (this.rooms.length && !this.pickedLive) {
-      this.pickedLive = true;
-      const room = this.pick();
-      if (room.sensor !== this.config.sensor) this.useRoom(room);
-    }
     this.ensureDOM();
     this.update();
   }
@@ -594,7 +575,6 @@ export class FlatwhiteHumidifierCard extends HTMLElement {
   selectRoom(sensor: string) {
     const room = this.rooms.find((r) => r.sensor === sensor);
     if (!room || this.pending || sensor === this.config.sensor) return;
-    savePrefs(ROOM_KEY, { room: sensor });
     this.useRoom(room);
   }
 
